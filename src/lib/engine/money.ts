@@ -12,6 +12,11 @@
  */
 import { MINERALS, MODIFIERS } from '#lib/data/index.ts';
 import { BASE_MAX_KG, BASE_MIN_KG, type ChanceInputs, getCycleSeconds } from '#lib/engine/chance.ts';
+import {
+	getAverageOresPerPan,
+	getEmbalmersSaltSellBoost,
+	isCalderaIslandLocation
+} from '#lib/engine/stats.ts';
 import type { CalculatedStats, SavedBuild } from '#lib/types/prospecting.ts';
 
 export type MoneyModelInputs = Pick<
@@ -30,6 +35,7 @@ export type MoneyModelInputs = Pick<
 	| 'hasAlchemistsCrucible'
 > & {
 	sellBoostPct: number;
+	sellBoostPctOnCaldera?: number;
 	includeSellBoost: boolean;
 	hasMassReactor: boolean;
 	hasDuplicator: boolean;
@@ -47,6 +53,7 @@ export interface LocationDropOre {
 
 export interface LocationDropTable {
 	location: string;
+	isCalderaIsland: boolean;
 	/** Sorted rarest-first (ascending chance_percent). */
 	ores: LocationDropOre[];
 	/** Length n + 1, cumulative normalized probability [0..1]. */
@@ -142,6 +149,7 @@ export function getLocationDropTables(): LocationDropTable[] {
 
 		const table: LocationDropTable = {
 			location,
+			isCalderaIsland: isCalderaIslandLocation(location),
 			ores,
 			edges,
 			logTerms,
@@ -267,11 +275,7 @@ export function expectedValuePerKgFast(
 	return low + 0.25 * (nM + meM * dupMult) + 0.5 * (nH + meH * dupMult);
 }
 
-/**
- * Returns the upper-envelope panning locations (top 1 winner at any Luck in 10..1,000,000
- * for dupMult = 1 and 1.2) so dominated locations do not slow down optimization.
- */
-export function selectFrontierLocations(tables: LocationDropTable[]): LocationDropTable[] {
+function pickFrontierForPartition(tables: LocationDropTable[]): LocationDropTable[] {
 	if (tables.length <= 1) return [...tables];
 	const picked = new Set<LocationDropTable>();
 	const steps = 24;
@@ -291,6 +295,22 @@ export function selectFrontierLocations(tables: LocationDropTable[]): LocationDr
 		}
 	}
 	return Array.from(picked);
+}
+
+/**
+ * Returns the upper-envelope panning locations (top 1 winner at any Luck in 10..1,000,000
+ * for dupMult = 1 and 1.2) so dominated locations do not slow down optimization.
+ * When Volcanic Eruption is active, computes frontiers separately for Caldera and non-Caldera.
+ */
+export function selectFrontierLocations(
+	tables: LocationDropTable[],
+	volcanicEruption = false
+): LocationDropTable[] {
+	if (tables.length <= 1) return [...tables];
+	if (!volcanicEruption) return pickFrontierForPartition(tables);
+	const caldera = pickFrontierForPartition(tables.filter((t) => t.isCalderaIsland));
+	const nonCaldera = pickFrontierForPartition(tables.filter((t) => !t.isCalderaIsland));
+	return [...caldera, ...nonCaldera];
 }
 
 /** Computes the top contributing minerals and their % shares at a given Luck and dupMult. */
@@ -350,9 +370,7 @@ export function expectedOresPerPan(
 	hasMassReactor: boolean
 ): { rawOresPerPan: number; keptOresPerPan: number; destroyedByMassReactor: number } {
 	const cap = Math.max(1, Number(capacity) || 1);
-	const qualityMult = hasFullDigQuality ? 1.08 : 1.0;
-	const eventMult = volcanicEruption ? 1.5 : 1.0;
-	const rawOresPerPan = Math.sqrt(cap) * qualityMult * eventMult;
+	const rawOresPerPan = getAverageOresPerPan(cap, hasFullDigQuality, volcanicEruption);
 	const keptOresPerPan = hasMassReactor ? Math.min(20, rawOresPerPan) : rawOresPerPan;
 	const destroyedByMassReactor = Math.max(0, rawOresPerPan - keptOresPerPan);
 	return { rawOresPerPan, keptOresPerPan, destroyedByMassReactor };
@@ -617,20 +635,25 @@ export function calculateMoneyAtLocation(
 	table: LocationDropTable,
 	inputs: MoneyModelInputs
 ): MoneyBreakdown {
+	const eruptionHere = inputs.volcanicEruption && table.isCalderaIsland;
 	const dupMult = 1 + (inputs.hasDuplicator ? 0.1 : 0) + (inputs.hasMythicalEnchant ? 0.1 : 0);
 	const avgValuePerKg = expectedValuePerKg(table, inputs.luck, dupMult);
 	const kg = expectedWeightKg(
 		inputs.capacity,
 		inputs.sizeBoostPct,
 		inputs.solarMagnifier,
-		inputs.volcanicEruption
+		eruptionHere
 	);
 	const modMult = expectedModifierMultiplier(inputs);
-	const sellMultiplier = inputs.includeSellBoost ? 1 + Math.max(0, inputs.sellBoostPct) / 100 : 1;
+	const effectiveSellBoostPct =
+		eruptionHere && inputs.sellBoostPctOnCaldera !== undefined
+			? inputs.sellBoostPctOnCaldera
+			: inputs.sellBoostPct;
+	const sellMultiplier = inputs.includeSellBoost ? 1 + Math.max(0, effectiveSellBoostPct) / 100 : 1;
 	const { rawOresPerPan, keptOresPerPan, destroyedByMassReactor } = expectedOresPerPan(
 		inputs.capacity,
 		inputs.hasFullDigQuality,
-		inputs.volcanicEruption,
+		eruptionHere,
 		inputs.hasMassReactor
 	);
 
@@ -666,12 +689,27 @@ export function extractMoneyInputsFromBuild(
 	chanceInputs: ChanceInputs,
 	includeSellBoost: boolean
 ): MoneyModelInputs {
+	const hasFullDigQuality =
+		chanceInputs.timeMethod === 'sand' || build.shovelEnchantId === 'shovel-mastered';
+	const hasEmbalmersSalt = build.panId !== null && build.panTrinketId === 'embalmers-salt';
+	let sellBoostPct = Math.max(0, Math.round(stats.sellBoost.final * 100));
+	let sellBoostPctOnCaldera: number | undefined;
+
+	if (hasEmbalmersSalt && chanceInputs.volcanicEruption) {
+		sellBoostPctOnCaldera = sellBoostPct;
+		const saltWith = getEmbalmersSaltSellBoost(stats.capacity.final, hasFullDigQuality, true);
+		const saltWithout = getEmbalmersSaltSellBoost(stats.capacity.final, hasFullDigQuality, false);
+		const nonCalderaFinalSell = stats.sellBoost.final - (saltWith - saltWithout) * stats.sellBoost.multiplier;
+		sellBoostPct = Math.max(0, Math.round(nonCalderaFinalSell * 100));
+	}
+
 	return {
 		luck: chanceInputs.luck,
 		capacity: chanceInputs.capacity,
 		sizeBoostPct: chanceInputs.sizeBoostPct,
 		modifierBoostPct: chanceInputs.modifierBoostPct,
-		sellBoostPct: Math.max(0, Math.round(stats.sellBoost.final * 100)),
+		sellBoostPct,
+		...(sellBoostPctOnCaldera !== undefined ? { sellBoostPctOnCaldera } : {}),
 		includeSellBoost,
 		solarMagnifier: chanceInputs.solarMagnifier,
 		volcanicEruption: chanceInputs.volcanicEruption,
@@ -684,8 +722,7 @@ export function extractMoneyInputsFromBuild(
 		hasMassReactor: build.panId !== null && build.panTrinketId === 'mass-reactor',
 		hasDuplicator: build.panId !== null && build.panTrinketId === 'duplicator',
 		hasMythicalEnchant: build.shovelEnchantId === 'shovel-mythical',
-		hasFullDigQuality:
-			chanceInputs.timeMethod === 'sand' || build.shovelEnchantId === 'shovel-mastered',
+		hasFullDigQuality,
 		cycleSeconds: getCycleSeconds(chanceInputs)
 	};
 }

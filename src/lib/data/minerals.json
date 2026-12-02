@@ -9,177 +9,212 @@
 		{
 			"id": "rubble_creek_sands",
 			"name": "Rubble Creek Sands",
-			"region": "Starter"
+			"region": "Starter",
+			"requiredToughness": 1
 		},
 		{
 			"id": "rubble_creek_deposits",
 			"name": "Rubble Creek Deposits",
-			"region": "Starter"
+			"region": "Starter",
+			"requiredToughness": 2
 		},
 		{
 			"id": "frostbite_waterfall",
 			"name": "Frostbite Waterfall",
-			"region": "Frost"
+			"region": "Frost",
+			"requiredToughness": 6
 		},
 		{
 			"id": "the_magma_furnace",
 			"name": "The Magma Furnace",
-			"region": "Volcanic"
+			"region": "Volcanic",
+			"requiredToughness": 5
 		},
 		{
 			"id": "infernal_heart",
 			"name": "Infernal Heart",
-			"region": "Volcanic"
+			"region": "Volcanic",
+			"requiredToughness": 5
 		},
 		{
 			"id": "overgrown_grotto",
 			"name": "Overgrown Grotto",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 6
 		},
 		{
 			"id": "fungal_marsh",
 			"name": "Fungal Marsh",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 7
 		},
 		{
 			"id": "timelocked_sanctuary",
 			"name": "Timelocked Sanctuary",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 8
 		},
 		{
 			"id": "fortune_river",
 			"name": "Fortune River",
-			"region": "Riverlands"
+			"region": "Riverlands",
+			"requiredToughness": 3
 		},
 		{
 			"id": "fortune_river_delta",
 			"name": "Fortune River Delta",
-			"region": "Riverlands"
+			"region": "Riverlands",
+			"requiredToughness": 4
 		},
 		{
 			"id": "meteor_falls",
 			"name": "Meteor Falls",
-			"region": "Meteoric"
+			"region": "Meteoric",
+			"requiredToughness": 8
 		},
 		{
 			"id": "starfall_river",
 			"name": "Starfall River",
-			"region": "Meteoric"
+			"region": "Meteoric",
+			"requiredToughness": 9
 		},
 		{
 			"id": "astral_caverns",
 			"name": "Astral Caverns",
-			"region": "Meteoric"
+			"region": "Meteoric",
+			"requiredToughness": 10
 		},
 		{
 			"id": "sandstone_stream",
 			"name": "Sandstone Stream",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 10
 		},
 		{
 			"id": "mystic_floodplains",
 			"name": "Mystic Floodplains",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 10
 		},
 		{
 			"id": "lifespring_oasis",
 			"name": "Lifespring Oasis",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 11
 		},
 		{
 			"id": "sunset_beach",
 			"name": "Sunset Beach",
-			"region": "Coastal"
+			"region": "Coastal",
+			"requiredToughness": 3
 		},
 		{
 			"id": "seashell_beach",
 			"name": "Seashell Beach",
-			"region": "Limited"
+			"region": "Limited",
+			"requiredToughness": 1
 		},
 		{
 			"id": "pyramid_tomb_vein_1",
 			"name": "Pyramid - Tomb Vein 1",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 10
 		},
 		{
 			"id": "pyramid_tomb_vein_2",
 			"name": "Pyramid - Tomb Vein 2",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 10
 		},
 		{
 			"id": "pyramid_tomb_vein_3",
 			"name": "Pyramid - Tomb Vein 3",
-			"region": "Desert"
+			"region": "Desert",
+			"requiredToughness": 10
 		},
 		{
 			"id": "frozen_peak",
 			"name": "Frozen Peak",
-			"region": "Frost"
+			"region": "Frost",
+			"requiredToughness": 6
 		},
 		{
 			"id": "frostbite_river",
 			"name": "Frostbite River",
-			"region": "Frost"
+			"region": "Frost",
+			"requiredToughness": 5
 		},
 		{
 			"id": "north_pole",
 			"name": "North Pole",
-			"region": "Limited"
+			"region": "Limited",
+			"requiredToughness": 0
 		},
 		{
 			"id": "the_void",
 			"name": "The Void",
-			"region": "Special"
+			"region": "Special",
+			"requiredToughness": 0
 		},
 		{
 			"id": "azuralite_oasis",
 			"name": "Azuralite Oasis",
-			"region": "Crystal"
+			"region": "Crystal",
+			"requiredToughness": 5
 		},
 		{
 			"id": "crystal_cavern_river",
 			"name": "Crystal Cavern River",
-			"region": "Crystal"
+			"region": "Crystal",
+			"requiredToughness": 4
 		},
 		{
 			"id": "abyssal_depths",
 			"name": "Abyssal Depths",
-			"region": "Dark"
+			"region": "Dark",
+			"requiredToughness": 7
 		},
 		{
 			"id": "deeproot_spring",
 			"name": "Deeproot Spring",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 6
 		},
 		{
 			"id": "rotwood_swamp",
 			"name": "Rotwood Swamp",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 7
 		},
 		{
 			"id": "haunted_creek",
 			"name": "Haunted Creek",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 0
 		},
 		{
 			"id": "volcanic_springs",
 			"name": "Volcanic Springs",
-			"region": "Volcanic"
+			"region": "Volcanic",
+			"requiredToughness": 5
 		},
 		{
 			"id": "volcanic_sands",
 			"name": "Volcanic Sands",
-			"region": "Volcanic"
+			"region": "Volcanic",
+			"requiredToughness": 4
 		},
 		{
 			"id": "enchanted_ruins",
 			"name": "Enchanted Ruins",
-			"region": "Nature"
+			"region": "Nature",
+			"requiredToughness": 6
 		},
 		{
 			"id": "windswept_beach",
 			"name": "Windswept Beach",
-			"region": "Coastal"
+			"region": "Coastal",
+			"requiredToughness": 4
 		}
 	],
 	"minerals": [

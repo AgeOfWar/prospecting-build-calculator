@@ -33,11 +33,11 @@
 	{
 		"id": "embalmers-salt",
 		"name": "Embalmer's Salt",
-		"effect": "Grants +0.25% sell value per item panned (max +100%).",
+		"effect": "Grants +0.25% sell value per item panned (max +100%). Resets when you sell.",
 		"location": "Pharaoh's Tomb (Sunscorched Desert)",
 		"obtainment": "Found inside the Pharaoh's Tomb.",
 		"modeled": true,
-		"modelNote": "Modeled at steady state at cap: +100% Sell Boost.",
+		"modelNote": "Modeled on 1 average pan: +min(100%, 0.25% × √Capacity × 1.08 × Volcanic) Sell Boost (1.0× instead of 1.08× at 51% autopan dig quality).",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Trinkets"
 	},
 	{
@@ -63,11 +63,11 @@
 	{
 		"id": "nomads-compass",
 		"name": "Nomad's Compass",
-		"effect": "Grants +15% luck for each deposit you filled 5 pans in this hour.",
+		"effect": "Grants +15% luck for each deposit you filled 5 pans in this hour (max 6).",
 		"location": "Pharaoh's Tomb (Sunscorched Desert)",
 		"obtainment": "Found inside the Pharaoh's Tomb.",
 		"modeled": true,
-		"modelNote": "Modeled on 1 active deposit: +15% Luck (scales in-game across multiple deposits per hour).",
+		"modelNote": "Modeled at max stacks (6 deposits): ×1.9 multiplier on final Luck.",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Trinkets"
 	},
 	{

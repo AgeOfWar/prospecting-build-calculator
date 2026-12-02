@@ -210,6 +210,8 @@ export interface GameLocation {
 	id: string;
 	name: string;
 	region: string;
+	/** Minimum shovel toughness required to dig at this location (0 = no requirement). */
+	requiredToughness?: number;
 }
 
 export interface MineralLocationChance {

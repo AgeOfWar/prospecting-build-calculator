@@ -3,6 +3,7 @@
 		BOOST_SOURCES,
 		ENCHANTS,
 		EQUIPMENT,
+		LOCATIONS,
 		MINERALS,
 		MODIFIERS,
 		MUSEUM_ORES,
@@ -48,7 +49,13 @@
 		createEmptyOptimizerBans,
 		optimizeBuildAndMuseum
 	} from '#lib/engine/optimizer.ts';
-	import { ALL_STAT_KEYS, STAT_LABELS, calculateBuildStats, isBoostOnlyStat } from '#lib/engine/stats.ts';
+	import {
+	ALL_STAT_KEYS,
+	STAT_LABELS,
+	calculateBuildStats,
+	isBoostOnlyStat,
+	isCalderaIslandLocation
+} from '#lib/engine/stats.ts';
 	import { loadSavedBuilds, upsertSavedBuild } from '#lib/storage/builds.ts';
 	import { loadSavedMuseums, upsertSavedMuseum } from '#lib/storage/museums.ts';
 	import {
@@ -154,14 +161,49 @@
 	const BOOSTS_BY_ID = new Map(BOOST_SOURCES.map((b) => [b.id, b]));
 	const TRINKETS_BY_ID = new Map(TRINKETS.map((t) => [t.id, t]));
 	const MUSEUM_ORE_BY_NAME = new Map(MUSEUM_ORES.map((o) => [o.name.toLowerCase(), o]));
+	const LOCATION_TOUGHNESS_BY_NAME = new Map<string, number>(
+		LOCATIONS.map((l) => [l.name, l.requiredToughness ?? 0])
+	);
 	const shovelEnchants = ENCHANTS.filter((e) => e.target === 'shovel');
-	const optimizerTrinkets = TRINKETS.filter((t) => t.modeled && t.id !== 'embalmers-salt');
+	const optimizerTrinkets = TRINKETS.filter((t) => t.modeled);
 
 	const sortedAllMinerals = [...MINERALS].sort((a, b) => {
 		const rDiff = (RARITY_ORDER[b.rarity.toLowerCase()] ?? -1) - (RARITY_ORDER[a.rarity.toLowerCase()] ?? -1);
 		if (rDiff !== 0) return rDiff;
 		return a.mineral.localeCompare(b.mineral);
 	});
+
+	function getLocationToughness(locationName: string): number {
+		return LOCATION_TOUGHNESS_BY_NAME.get(locationName) ?? 0;
+	}
+
+	function formatLocationToughnessShort(locationName: string): string {
+		const t = getLocationToughness(locationName);
+		return t > 0 ? `T${t}` : 'No T req';
+	}
+
+	function resolveSpecificTargetLocation(
+		mineralName: string | null,
+		locationName: string | null
+	): { location: string | null; requiredToughness: number } {
+		const mineral = mineralName
+			? (sortedAllMinerals.find((m) => m.mineral === mineralName) ?? null)
+			: null;
+		const panningLocs = [...(mineral?.locations ?? [])]
+			.filter((l) => Number.isFinite(Number(l.chance_percent)) && Number(l.chance_percent) > 0)
+			.sort((a, b) => b.chance_percent - a.chance_percent);
+		if (panningLocs.length === 0) {
+			return { location: null, requiredToughness: 0 };
+		}
+		const activeLoc =
+			locationName && panningLocs.some((l) => l.location === locationName)
+				? locationName
+				: panningLocs[0].location;
+		return {
+			location: activeLoc,
+			requiredToughness: getLocationToughness(activeLoc)
+		};
+	}
 
 	let options = $state<OptimizerOptions>({
 		...DEFAULT_OPTIMIZER_OPTIONS,
@@ -194,16 +236,26 @@
 
 	function setTargetMode(nextMode: OptimizerTargetMode): void {
 		if (options.targetMode === nextMode) return;
-		const wasMoney = options.targetMode === 'money';
-		const isMoney = nextMode === 'money';
-		if (wasMoney) {
+		if (options.targetMode === 'money') {
 			moneyMinToughness = options.minToughness;
-		} else {
+		} else if (options.targetMode === 'rare_generic' || options.targetMode === 'size_boost') {
 			standardMinToughness = options.minToughness;
 		}
 		options.targetMode = nextMode;
-		if (wasMoney !== isMoney) {
-			options.minToughness = isMoney ? moneyMinToughness : standardMinToughness;
+		if (nextMode === 'specific') {
+			const exists = filteredMinerals.some((m) => m.mineral === options.mineralName);
+			if (!exists && filteredMinerals.length > 0) {
+				options.mineralName = filteredMinerals[0].mineral;
+				options.locationName = null;
+			}
+			options.minToughness = resolveSpecificTargetLocation(
+				options.mineralName,
+				options.locationName
+			).requiredToughness;
+		} else if (nextMode === 'money') {
+			options.minToughness = moneyMinToughness;
+		} else {
+			options.minToughness = standardMinToughness;
 		}
 	}
 
@@ -216,10 +268,14 @@
 		} = cfg;
 		moneyMinToughness = cfg.targetMode === 'money' ? cfg.minToughness : 0;
 		standardMinToughness =
-			cfg.targetMode === 'money' ? DEFAULT_OPTIMIZER_OPTIONS.minToughness : cfg.minToughness;
+			cfg.targetMode === 'rare_generic' || cfg.targetMode === 'size_boost'
+				? cfg.minToughness
+				: DEFAULT_OPTIMIZER_OPTIONS.minToughness;
 		options = {
 			...DEFAULT_OPTIMIZER_OPTIONS,
 			...optRest,
+			rollQuality: DEFAULT_OPTIMIZER_OPTIONS.rollQuality,
+			museumWeightPct: DEFAULT_OPTIMIZER_OPTIONS.museumWeightPct,
 			fixedMuseum: null
 		};
 		mineralSearch = '';
@@ -276,8 +332,10 @@
 		if (options.targetMode !== 'specific' || filteredMinerals.length === 0) return;
 		const exists = filteredMinerals.some((m) => m.mineral === options.mineralName);
 		if (!exists) {
-			options.mineralName = filteredMinerals[0].mineral;
+			const nextMineral = filteredMinerals[0].mineral;
+			options.mineralName = nextMineral;
 			options.locationName = null;
+			options.minToughness = resolveSpecificTargetLocation(nextMineral, null).requiredToughness;
 		}
 	});
 
@@ -291,6 +349,12 @@
 		[...(selectedMineral?.locations ?? [])]
 			.filter((l) => Number.isFinite(Number(l.chance_percent)) && Number(l.chance_percent) > 0)
 			.sort((a, b) => b.chance_percent - a.chance_percent)
+	);
+
+	const specificTargetLocationInfo = $derived(
+		options.targetMode === 'specific'
+			? resolveSpecificTargetLocation(options.mineralName, options.locationName)
+			: null
 	);
 
 	const selectedMineralMuseumOre = $derived(
@@ -424,6 +488,16 @@
 		const compBuild = savedBuildsById.get(compareBuildId);
 		if (!compBuild) return null;
 		const compMuseum = compBuild.museumId ? (savedMuseumsById.get(compBuild.museumId) ?? null) : null;
+		const compEffectiveEruption =
+			options.volcanicEruption &&
+			(options.targetMode === 'rare_generic' || options.targetMode === 'size_boost'
+				? true
+				: !result.isChestOnly &&
+					isCalderaIslandLocation(
+						options.targetMode === 'money'
+							? (result.money?.bestLocation ?? null)
+							: result.selectedLocationName
+					));
 		const compInputs = extractChanceInputsFromBuild(
 			compBuild,
 			{
@@ -431,7 +505,7 @@
 				minWeightKg: options.minWeightKg,
 				targetModifierId: options.targetModifierId,
 				solarMagnifier: options.solarMagnifier,
-				volcanicEruption: options.volcanicEruption,
+				volcanicEruption: compEffectiveEruption,
 				modifierSurge: options.modifierSurge,
 				isNight: options.isNight
 			},
@@ -459,7 +533,10 @@
 				const compStats = calculateBuildStats(resolveSavedBuild(compBuild, compMuseum), {
 					isNight: options.isNight,
 					solarMagnifier: options.solarMagnifier,
-					modifierSurge: options.modifierSurge
+					modifierSurge: options.modifierSurge,
+					volcanicEruption: compEffectiveEruption,
+					hasFullDigQuality:
+						options.timeMethod === 'sand' || compBuild.shovelEnchantId === 'shovel-mastered'
 				});
 				const compMoneyInputs = extractMoneyInputsFromBuild(
 					compBuild,
@@ -942,8 +1019,13 @@
 								id="opt-mineral-select"
 								value={options.mineralName ?? ''}
 								onchange={(e) => {
-									options.mineralName = (e.currentTarget as HTMLSelectElement).value || null;
+									const nextMineral = (e.currentTarget as HTMLSelectElement).value || null;
+									options.mineralName = nextMineral;
 									options.locationName = null;
+									options.minToughness = resolveSpecificTargetLocation(
+										nextMineral,
+										null
+									).requiredToughness;
 								}}
 								class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
 							>
@@ -963,16 +1045,21 @@
 								id="opt-location-select"
 								value={options.locationName ?? ''}
 								onchange={(e) => {
-									options.locationName = (e.currentTarget as HTMLSelectElement).value || null;
+									const nextLocation = (e.currentTarget as HTMLSelectElement).value || null;
+									options.locationName = nextLocation;
+									options.minToughness = resolveSpecificTargetLocation(
+										options.mineralName,
+										nextLocation
+									).requiredToughness;
 								}}
 								class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
 							>
 								<option value="">
-									Best: {availablePanningLocations[0].location} ({availablePanningLocations[0].chance_percent}%)
+									Best: {availablePanningLocations[0].location} ({availablePanningLocations[0].chance_percent}% • {formatLocationToughnessShort(availablePanningLocations[0].location)})
 								</option>
 								{#each availablePanningLocations as loc (loc.location)}
 									<option value={loc.location}>
-										{loc.location} ({loc.chance_percent}%)
+										{loc.location} ({loc.chance_percent}% • {formatLocationToughnessShort(loc.location)})
 									</option>
 								{/each}
 							</select>
@@ -1133,24 +1220,6 @@
 				</div>
 
 				<div>
-					<div class="flex items-center justify-between text-xs">
-						<label for="opt-roll-quality" class="font-medium text-slate-400">
-							Equipment Roll Quality
-						</label>
-						<span class="font-mono text-amber-300">{Math.round(options.rollQuality * 100)}%</span>
-					</div>
-					<input
-						id="opt-roll-quality"
-						type="range"
-						min="0"
-						max="1"
-						step="0.05"
-						bind:value={options.rollQuality}
-						class="mt-1.5 w-full accent-amber-400"
-					/>
-				</div>
-
-				<div>
 					<label for="opt-mutation-mode" class="block text-xs font-medium text-slate-400">
 						Equipment Mutations
 					</label>
@@ -1195,24 +1264,6 @@
 
 				{#if options.museumMode === 'optimize'}
 					<div class="space-y-3 rounded-lg border border-slate-800 bg-slate-950/60 p-3">
-						<div>
-							<div class="flex items-center justify-between text-xs">
-								<label for="opt-museum-pct" class="font-medium text-slate-300">
-									Museum Mineral Weight (% Min Kg)
-								</label>
-								<span class="font-mono text-emerald-300">{options.museumWeightPct}%</span>
-							</div>
-							<input
-								id="opt-museum-pct"
-								type="range"
-								min="10"
-								max="100"
-								step="5"
-								bind:value={options.museumWeightPct}
-								class="mt-1.5 w-full accent-emerald-400"
-							/>
-						</div>
-
 						<div>
 							<label for="opt-museum-rider" class="block text-xs font-medium text-slate-300">
 								Modifiers on Museum Displays
@@ -1324,19 +1375,45 @@
 					</select>
 				</div>
 
-				<div class="flex items-center justify-between gap-3 pt-1">
-					<label for="opt-toughness" class="text-xs font-medium text-slate-300">
-						Min Shovel Toughness
-					</label>
-					<input
-						id="opt-toughness"
-						type="number"
-						min="0"
-						max="13"
-						step="1"
-						bind:value={options.minToughness}
-						class="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-right font-mono text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
-					/>
+				<div class="pt-1">
+					<div class="flex items-center justify-between gap-3">
+						<label for="opt-toughness" class="text-xs font-medium text-slate-300">
+							Min Shovel Toughness
+						</label>
+						<input
+							id="opt-toughness"
+							type="number"
+							min="0"
+							max="13"
+							step="1"
+							bind:value={options.minToughness}
+							class="w-20 rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1 text-right font-mono text-xs text-slate-100 focus:border-amber-400 focus:outline-none"
+						/>
+					</div>
+					{#if options.targetMode === 'specific' && specificTargetLocationInfo}
+						<div class="mt-1 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+							<span>
+								{#if specificTargetLocationInfo.location}
+									Auto for {specificTargetLocationInfo.location}: {specificTargetLocationInfo.requiredToughness > 0
+										? `Toughness ${specificTargetLocationInfo.requiredToughness}`
+										: 'No requirement (0)'}
+								{:else}
+									Chest-only mineral — Toughness 0
+								{/if}
+							</span>
+							{#if options.minToughness !== specificTargetLocationInfo.requiredToughness}
+								<button
+									type="button"
+									onclick={() => {
+										options.minToughness = specificTargetLocationInfo.requiredToughness;
+									}}
+									class="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-300 transition hover:bg-amber-500/20"
+								>
+									Reset ({specificTargetLocationInfo.requiredToughness})
+								</button>
+							{/if}
+						</div>
+					{/if}
 				</div>
 			</div>
 
@@ -1354,15 +1431,26 @@
 						<input type="checkbox" bind:checked={options.solarMagnifier} class="accent-amber-400" />
 						<span>Solar Magnifier</span>
 					</label>
-					<label class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
+					<label
+						class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2"
+						title="Applies only on Caldera Island: Volcanic Sands, Volcanic Springs, Windswept Beach, The Magma Furnace, Infernal Heart"
+					>
 						<input type="checkbox" bind:checked={options.volcanicEruption} class="accent-amber-400" />
-						<span>Volcanic Eruption</span>
+						<span class="flex flex-wrap items-center gap-1">
+							<span>Volcanic Eruption</span>
+							<span class="text-[10px] text-orange-300/80">(Caldera Island)</span>
+						</span>
 					</label>
 					<label class="flex items-center gap-2 rounded-lg border border-slate-800 bg-slate-950/60 px-2.5 py-2">
 						<input type="checkbox" bind:checked={options.modifierSurge} class="accent-amber-400" />
 						<span>Modifier Surge</span>
 					</label>
 				</div>
+				{#if options.volcanicEruption && options.targetMode === 'specific' && !isCalderaIslandLocation(specificTargetLocationInfo?.location)}
+					<p class="text-[11px] text-slate-400">
+						Volcanic Eruption only applies on Caldera Island (not active at {specificTargetLocationInfo?.location ?? 'this target'}).
+					</p>
+				{/if}
 			</div>
 
 			<!-- Compare with saved build -->
@@ -1422,13 +1510,13 @@
 									+ Enable Solar Magnifier (1.5× Weight)
 								</button>
 							{/if}
-							{#if !options.volcanicEruption}
+							{#if !options.volcanicEruption && (options.targetMode !== 'specific' || isCalderaIslandLocation(specificTargetLocationInfo?.location))}
 								<button
 									type="button"
 									onclick={() => (options.volcanicEruption = true)}
 									class="rounded-lg border border-amber-400/50 bg-slate-950/60 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-slate-900"
 								>
-									+ Enable Volcanic Eruption (1.5× Weight)
+									+ Enable Volcanic Eruption (Caldera 1.5× Weight)
 								</button>
 							{/if}
 						</div>

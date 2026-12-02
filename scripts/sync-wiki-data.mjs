@@ -1017,7 +1017,35 @@ function splitSectionsWithHeadings(html) {
 	}));
 }
 
-async function syncMineralsAndLocations(mineralsPageHtml) {
+function parseLocationToughnessMap(locationsHtml) {
+	const toughnessByLocation = new Map();
+	if (!locationsHtml) return toughnessByLocation;
+
+	for (const liMatch of locationsHtml.matchAll(/<li\b[^>]*>([\s\S]*?)<\/li>/gi)) {
+		const line = normalizeText(cleanCellHtml(liMatch[1])).replace(/\n+/g, ' ').trim();
+		const m = line.match(/^(.+?)\s*[-–—]\s*Toughness\s+(\d+|\?{3})/i);
+		if (!m) continue;
+		const locName = m[1].trim().toLowerCase();
+		const val = m[2] === '???' || /no requirement/i.test(line) ? 0 : Number(m[2]);
+		if (!locName || !Number.isFinite(val)) continue;
+		toughnessByLocation.set(locName, val);
+	}
+
+	if (toughnessByLocation.has('rubble creek') && !toughnessByLocation.has('rubble creek sands')) {
+		toughnessByLocation.set('rubble creek sands', toughnessByLocation.get('rubble creek'));
+	}
+	if (toughnessByLocation.has('tomb veins')) {
+		const tombVal = toughnessByLocation.get('tomb veins');
+		for (const vein of ['pyramid - tomb vein 1', 'pyramid - tomb vein 2', 'pyramid - tomb vein 3']) {
+			if (!toughnessByLocation.has(vein)) toughnessByLocation.set(vein, tombVal);
+		}
+	}
+
+	return toughnessByLocation;
+}
+
+async function syncMineralsAndLocations(mineralsPageHtml, locationsHtml = '') {
+	const toughnessByLocation = parseLocationToughnessMap(locationsHtml);
 	const tables = extractSectionsAndTables(mineralsPageHtml);
 	const mineralOrder = [];
 	const mineralMap = new Map();
@@ -1108,11 +1136,16 @@ async function syncMineralsAndLocations(mineralsPageHtml) {
 			seenLocNames.add(locName);
 			const pageTitle = digsiteToPage.get(locName) ?? locName.split(' - ')[0];
 			const resolvedPage = pageCache.get(pageTitle)?.title ?? pageTitle;
-			locationsCatalog.push({
+			const locEntry = {
 				id: slugify(locName).replace(/-/g, '_'),
 				name: locName,
 				region: REGION_BY_PAGE_TITLE[resolvedPage] ?? REGION_BY_PAGE_TITLE[pageTitle] ?? 'Other'
-			});
+			};
+			const reqToughness = toughnessByLocation.get(locName.toLowerCase());
+			if (reqToughness !== undefined) {
+				locEntry.requiredToughness = reqToughness;
+			}
+			locationsCatalog.push(locEntry);
 		}
 		for (const d of drops) {
 			const target = mineralMap.get(d.mineral.toLowerCase());
@@ -1438,6 +1471,7 @@ async function runSync() {
 		mutationsPage,
 		modifiersPage,
 		mineralsPage,
+		locationsPage,
 		museumPage,
 		treasureChestPage
 	] = await Promise.all([
@@ -1452,6 +1486,7 @@ async function runSync() {
 		fetchParsedPage('Mutations'),
 		fetchParsedPage('Modifiers'),
 		fetchParsedPage('Minerals'),
+		fetchParsedPage('Locations'),
 		fetchParsedPage('Museum'),
 		fetchParsedPage('Treasure_Chest')
 	]);
@@ -1476,7 +1511,10 @@ async function runSync() {
 
 	const { catalog: mineralsCatalog, wikiLocationsByMineral } = mineralsPage.missing
 		? { catalog: { meta: {}, locations: [], minerals: [] }, wikiLocationsByMineral: new Map() }
-		: await syncMineralsAndLocations(mineralsPage.html);
+		: await syncMineralsAndLocations(
+				mineralsPage.html,
+				locationsPage.missing ? '' : locationsPage.html
+			);
 
 	const museum = museumPage.missing
 		? { slotCounts: {}, rarityMultipliers: {}, ores: [], modifierRiders: [] }

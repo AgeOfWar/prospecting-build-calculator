@@ -51,7 +51,12 @@ import {
 	getLocationTopMinerals,
 	selectFrontierLocations
 } from '#lib/engine/money.ts';
-import { MAX_RING_SLOTS, calculateBuildStats } from '#lib/engine/stats.ts';
+import {
+	MAX_RING_SLOTS,
+	calculateBuildStats,
+	getEmbalmersSaltSellBoost,
+	isCalderaIslandLocation
+} from '#lib/engine/stats.ts';
 import type {
 	BoostSource,
 	CalculatedStats,
@@ -581,7 +586,8 @@ function evalScoreFromAcc(
 	hasMythical: boolean,
 	digCritChance: number,
 	moneyFrontierTables: LocationDropTable[] | null = null,
-	smoothMode: SmoothMode = 'none'
+	smoothMode: SmoothMode = 'none',
+	nonMoneyVolcanicEruption = false
 ): EvalScore {
 	const q = getDigQualityMultipliers(options.timeMethod, hasMastered);
 
@@ -612,11 +618,13 @@ function evalScoreFromAcc(
 	// Pan Trinket luck adjustments (only when a Pan is equipped)
 	const activeTrinketId = hasPan ? trinketId : null;
 	let trinketBaseLuck = 0;
-	let trinketLuckBoost = 0;
-	const trinketLuckMult = activeTrinketId === 'senet-die' ? 4 / 3 : 1;
-	if (activeTrinketId === 'nomads-compass') {
-		trinketLuckBoost = 0.15;
-	} else if (activeTrinketId === 'mass-reactor' && capacityFinal > 0) {
+	const trinketLuckMult =
+		activeTrinketId === 'nomads-compass'
+			? 1.9
+			: activeTrinketId === 'senet-die'
+				? 4 / 3
+				: 1;
+	if (activeTrinketId === 'mass-reactor' && capacityFinal > 0) {
 		trinketBaseLuck = 25 * Math.max(0, Math.sqrt(capacityFinal) - 20);
 	} else if (activeTrinketId === 'beach-umbrella' && capacityFinal > 0 && !hasPurityRune) {
 		const effMB1Trinket = (100 + modifierBoostPct) * modPrecomp.eventMult1;
@@ -626,7 +634,7 @@ function evalScoreFromAcc(
 
 	const rawLuck =
 		(acc.base[S_LUCK] + trinketBaseLuck + acc.flat[S_LUCK]) *
-		(1 + acc.boost[S_LUCK] + trinketLuckBoost) *
+		(1 + acc.boost[S_LUCK]) *
 		(acc.mult[S_LUCK] * trinketLuckMult);
 	const rawNightLuck =
 		options.isNight
@@ -679,15 +687,10 @@ function evalScoreFromAcc(
 		acc.mult[S_SIZE_BOOST];
 	const sizeBoostPct = Math.max(0, Math.round(rawSizeBoost * 100));
 
-	const trinketSellBoost = activeTrinketId === 'embalmers-salt' ? 1.0 : 0;
-	const rawSellBoost =
-		(acc.boost[S_SELL_BOOST] +
-			trinketSellBoost +
-			acc.base[S_SELL_BOOST] +
-			acc.flat[S_SELL_BOOST]) *
-		acc.mult[S_SELL_BOOST];
-	const sellBoostPct = Math.max(0, Math.round(rawSellBoost * 100));
-	const sellMult = options.includeSellBoost !== false ? 1 + sellBoostPct / 100 : 1;
+	const hasFullDigQuality = options.timeMethod === 'sand' || hasMastered;
+	const baseSellSum =
+		acc.boost[S_SELL_BOOST] + acc.base[S_SELL_BOOST] + acc.flat[S_SELL_BOOST];
+	const sellMultFactor = acc.mult[S_SELL_BOOST];
 
 	// Cycle time & rolls per pan
 	const shakesPerSecond =
@@ -729,26 +732,19 @@ function evalScoreFromAcc(
 				toughness
 			};
 		}
-		const hasFullDigQuality = options.timeMethod === 'sand' || hasMastered;
-		const { keptOresPerPan } = expectedOresPerPan(
-			capacity,
-			hasFullDigQuality,
-			options.volcanicEruption,
-			activeTrinketId === 'mass-reactor'
-		);
 		const dupMult =
 			1 + (activeTrinketId === 'duplicator' ? 0.1 : 0) + (hasMythical ? 0.1 : 0);
-		let bestAvgValPerKg = 0;
+		let bestValNonCaldera = 0;
+		let bestValCaldera = 0;
 		for (let i = 0; i < moneyFrontierTables.length; i++) {
-			const v = expectedValuePerKgFast(moneyFrontierTables[i], luck, dupMult);
-			if (v > bestAvgValPerKg) bestAvgValPerKg = v;
+			const tbl = moneyFrontierTables[i];
+			const v = expectedValuePerKgFast(tbl, luck, dupMult);
+			if (tbl.isCalderaIsland) {
+				if (v > bestValCaldera) bestValCaldera = v;
+			} else {
+				if (v > bestValNonCaldera) bestValNonCaldera = v;
+			}
 		}
-		const kg = expectedWeightKg(
-			capacity,
-			sizeBoostPct,
-			options.solarMagnifier,
-			options.volcanicEruption
-		);
 		const modMult = expectedModifierMultiplierFast({
 			luck,
 			modifierBoostPct,
@@ -760,8 +756,39 @@ function evalScoreFromAcc(
 			hasPurityRune,
 			hasAlchemistsCrucible: activeTrinketId === 'alchemists-crucible'
 		});
+		const evalMoneyPartition = (avgVal: number, eruptionHere: boolean): number => {
+			if (avgVal <= 0) return 0;
+			const { keptOresPerPan } = expectedOresPerPan(
+				capacity,
+				hasFullDigQuality,
+				eruptionHere,
+				activeTrinketId === 'mass-reactor'
+			);
+			const kg = expectedWeightKg(
+				capacity,
+				sizeBoostPct,
+				options.solarMagnifier,
+				eruptionHere
+			);
+			const saltBoost =
+				activeTrinketId === 'embalmers-salt' && capacityFinal > 0
+					? getEmbalmersSaltSellBoost(capacityFinal, hasFullDigQuality, eruptionHere)
+					: 0;
+			const partSellPct = Math.max(
+				0,
+				Math.round((baseSellSum + saltBoost) * sellMultFactor * 100)
+			);
+			const partSellMult = options.includeSellBoost !== false ? 1 + partSellPct / 100 : 1;
+			return (keptOresPerPan / cycleSeconds) * avgVal * kg * modMult * partSellMult;
+		};
+		const moneyRate = options.volcanicEruption
+			? Math.max(
+					evalMoneyPartition(bestValNonCaldera, false),
+					evalMoneyPartition(bestValCaldera, true)
+				)
+			: evalMoneyPartition(Math.max(bestValNonCaldera, bestValCaldera), false);
 		return {
-			rate: (keptOresPerPan / cycleSeconds) * bestAvgValPerKg * kg * modMult * sellMult,
+			rate: moneyRate,
 			secondary: 0,
 			weightProb: 1,
 			sizeBoostPct,
@@ -775,7 +802,7 @@ function evalScoreFromAcc(
 	const targetKg = Number(options.minWeightKg);
 	if (Number.isFinite(targetKg) && targetKg > 0) {
 		const eventWeightMult =
-			(options.solarMagnifier ? 1.5 : 1) * (options.volcanicEruption ? 1.5 : 1);
+			(options.solarMagnifier ? 1.5 : 1) * (nonMoneyVolcanicEruption ? 1.5 : 1);
 		const weightMultiplier = (1 + sizeBoostPct / 100) * eventWeightMult;
 		const requiredBaseKg = targetKg / weightMultiplier;
 		if (requiredBaseKg <= BASE_MIN_KG) {
@@ -1603,7 +1630,7 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 		? getLocationDropTables().filter((t) => !bannedLocationNames.has(t.location))
 		: [];
 	const moneyFrontierTables: LocationDropTable[] | null = isMoneyMode
-		? selectFrontierLocations(allowedTables)
+		? selectFrontierLocations(allowedTables, options.volcanicEruption)
 		: null;
 
 	// Resolve target mineral & location
@@ -1624,6 +1651,9 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 		panningLocations.length > 0
 			? (panningLocations.find((l) => l.location === options.locationName) ?? panningLocations[0])
 			: null;
+	const effectiveNonMoneyVolcanicEruption =
+		options.volcanicEruption &&
+		(options.targetMode !== 'specific' || (!isChestOnly && isCalderaIslandLocation(chosenLoc?.location)));
 
 	const selectedLocationName = isChestOnly
 		? `${chests[0].name} (${chests[0].location})`
@@ -1865,7 +1895,8 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 			sh.hasMythical,
 			Math.min(1, sh.digCritChance + rs.digCritChance),
 			moneyFrontierTables,
-			smoothMode
+			smoothMode,
+			effectiveNonMoneyVolcanicEruption
 		);
 	}
 
@@ -1894,13 +1925,13 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 		const preferredTrinketIds =
 			strategy === 'sell'
 				? options.includeSellBoost !== false
-					? ['embalmers-salt', 'alchemists-crucible', 'senet-die', 'duplicator', 'beach-umbrella', 'nomads-compass']
-					: ['alchemists-crucible', 'senet-die', 'duplicator', 'beach-umbrella', 'nomads-compass']
+					? ['nomads-compass', 'embalmers-salt', 'alchemists-crucible', 'senet-die', 'duplicator', 'beach-umbrella']
+					: ['nomads-compass', 'alchemists-crucible', 'senet-die', 'duplicator', 'beach-umbrella']
 				: strategy === 'modifier'
-					? ['alchemists-crucible', 'senet-die', 'beach-umbrella', 'mass-reactor', 'nomads-compass']
+					? ['alchemists-crucible', 'nomads-compass', 'senet-die', 'beach-umbrella', 'mass-reactor']
 					: strategy === 'speed'
-						? ['senet-die', 'beach-umbrella', 'mass-reactor', 'nomads-compass']
-						: ['senet-die', 'mass-reactor', 'beach-umbrella', 'nomads-compass'];
+						? ['nomads-compass', 'senet-die', 'beach-umbrella', 'mass-reactor']
+						: ['nomads-compass', 'senet-die', 'mass-reactor', 'beach-umbrella'];
 		let trinketIdx = 0;
 		for (const prefId of preferredTrinketIds) {
 			const hit = trinkets.findIndex((t) => t?.id === prefId);
@@ -3246,25 +3277,113 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 
 	// Canonical final calculation using the exact production engine functions
 	const resolvedLoadout = resolveSavedBuild(finalBuild, finalMuseum);
-	const stats = calculateBuildStats(resolvedLoadout, {
-		isNight: options.isNight,
-		solarMagnifier: options.solarMagnifier,
-		modifierSurge: options.modifierSurge
-	});
+	const finalHasFullDigQuality =
+		options.timeMethod === 'sand' || finalBuild.shovelEnchantId === 'shovel-mastered';
 	const museumSummary = finalMuseum ? calculateMuseumSummary(finalMuseum) : null;
-	const chanceInputs = extractChanceInputsFromBuild(
-		finalBuild,
-		{
-			timeMethod: options.timeMethod,
-			minWeightKg: options.minWeightKg,
-			targetModifierId: options.targetModifierId,
+
+	let stats: CalculatedStats;
+	let chanceInputs: ChanceInputs;
+	let moneyResult: OptimizerMoneyResult | null = null;
+
+	if (isMoneyMode) {
+		const statsNoEruption = calculateBuildStats(resolvedLoadout, {
+			isNight: options.isNight,
 			solarMagnifier: options.solarMagnifier,
-			volcanicEruption: options.volcanicEruption,
 			modifierSurge: options.modifierSurge,
-			isNight: options.isNight
-		},
-		finalMuseum
-	);
+			volcanicEruption: false,
+			hasFullDigQuality: finalHasFullDigQuality
+		});
+		const statsWithEruption = options.volcanicEruption
+			? calculateBuildStats(resolvedLoadout, {
+					isNight: options.isNight,
+					solarMagnifier: options.solarMagnifier,
+					modifierSurge: options.modifierSurge,
+					volcanicEruption: true,
+					hasFullDigQuality: finalHasFullDigQuality
+				})
+			: statsNoEruption;
+		const chanceInputsBase = extractChanceInputsFromBuild(
+			finalBuild,
+			{
+				timeMethod: options.timeMethod,
+				minWeightKg: options.minWeightKg,
+				targetModifierId: options.targetModifierId,
+				solarMagnifier: options.solarMagnifier,
+				volcanicEruption: false,
+				modifierSurge: options.modifierSurge,
+				isNight: options.isNight
+			},
+			finalMuseum
+		);
+
+		let effectiveVolcanicEruption = false;
+		if (allowedTables.length > 0) {
+			const rankingMoneyInputs = extractMoneyInputsFromBuild(
+				finalBuild,
+				statsNoEruption,
+				chanceInputsBase,
+				options.includeSellBoost !== false
+			);
+			rankingMoneyInputs.volcanicEruption = options.volcanicEruption;
+			if (options.volcanicEruption) {
+				rankingMoneyInputs.sellBoostPctOnCaldera = Math.max(
+					0,
+					Math.round(statsWithEruption.sellBoost.final * 100)
+				);
+			}
+			const dupMult =
+				1 +
+				(rankingMoneyInputs.hasDuplicator ? 0.1 : 0) +
+				(rankingMoneyInputs.hasMythicalEnchant ? 0.1 : 0);
+			const ranked = allowedTables
+				.map((table) => ({
+					table,
+					breakdown: calculateMoneyAtLocation(table, rankingMoneyInputs)
+				}))
+				.sort((a, b) => b.breakdown.perSecond - a.breakdown.perSecond);
+			const bestEntry = ranked[0];
+			effectiveVolcanicEruption =
+				options.volcanicEruption && isCalderaIslandLocation(bestEntry.table.location);
+			moneyResult = {
+				...bestEntry.breakdown,
+				bestLocation: bestEntry.table.location,
+				locations: ranked.slice(0, 10).map((r) => ({
+					location: r.table.location,
+					perSecond: r.breakdown.perSecond,
+					avgValuePerKg: r.breakdown.avgValuePerKg,
+					topMinerals: getLocationTopMinerals(r.table, rankingMoneyInputs.luck, dupMult, 3)
+				}))
+			};
+		}
+
+		stats = effectiveVolcanicEruption ? statsWithEruption : statsNoEruption;
+		chanceInputs = {
+			...chanceInputsBase,
+			volcanicEruption: effectiveVolcanicEruption
+		};
+	} else {
+		const effectiveVolcanicEruption = effectiveNonMoneyVolcanicEruption;
+		stats = calculateBuildStats(resolvedLoadout, {
+			isNight: options.isNight,
+			solarMagnifier: options.solarMagnifier,
+			modifierSurge: options.modifierSurge,
+			volcanicEruption: effectiveVolcanicEruption,
+			hasFullDigQuality: finalHasFullDigQuality
+		});
+		chanceInputs = extractChanceInputsFromBuild(
+			finalBuild,
+			{
+				timeMethod: options.timeMethod,
+				minWeightKg: options.minWeightKg,
+				targetModifierId: options.targetModifierId,
+				solarMagnifier: options.solarMagnifier,
+				volcanicEruption: effectiveVolcanicEruption,
+				modifierSurge: options.modifierSurge,
+				isNight: options.isNight
+			},
+			finalMuseum
+		);
+	}
 
 	// Use selected location if specific mineral, otherwise evaluate generic against synthetic 100% chance
 	let mineralSummary: MineralChanceSummary | null = null;
@@ -3296,35 +3415,6 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 	const rollsPerSecond =
 		Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? rollsPerPan / cycleSeconds : 0;
 
-	// Money mode: expected $ for the optimized build at every unbanned panning location
-	let moneyResult: OptimizerMoneyResult | null = null;
-	if (isMoneyMode && allowedTables.length > 0) {
-		const moneyInputs = extractMoneyInputsFromBuild(
-			finalBuild,
-			stats,
-			chanceInputs,
-			options.includeSellBoost !== false
-		);
-		const dupMult =
-			1 + (moneyInputs.hasDuplicator ? 0.1 : 0) + (moneyInputs.hasMythicalEnchant ? 0.1 : 0);
-		const ranked = allowedTables
-			.map((table) => ({
-				table,
-				breakdown: calculateMoneyAtLocation(table, moneyInputs)
-			}))
-			.sort((a, b) => b.breakdown.perSecond - a.breakdown.perSecond);
-		const bestEntry = ranked[0];
-		moneyResult = {
-			...bestEntry.breakdown,
-			bestLocation: bestEntry.table.location,
-			locations: ranked.slice(0, 10).map((r) => ({
-				location: r.table.location,
-				perSecond: r.breakdown.perSecond,
-				avgValuePerKg: r.breakdown.avgValuePerKg,
-				topMinerals: getLocationTopMinerals(r.table, moneyInputs.luck, dupMult, 3)
-			}))
-		};
-	}
 	const finalSelectedLocationName = isMoneyMode
 		? (moneyResult?.bestLocation ?? null)
 		: selectedLocationName;
@@ -3350,8 +3440,12 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 	}
 	if (weightInfo.active && weightInfo.probability <= 0 && weightInfo.minSizeBoostNeededPct !== null) {
 		const currentSB = chanceInputs.sizeBoostPct;
+		const eventHint =
+			options.targetMode !== 'specific' || (!isChestOnly && isCalderaIslandLocation(chosenLoc?.location))
+				? 'Solar Magnifier / Volcanic Eruption'
+				: 'Solar Magnifier';
 		warnings.push(
-			`Weight >= ${options.minWeightKg} kg is unreachable under current conditions: requires at least +${weightInfo.minSizeBoostNeededPct}% Size Boost (highest reached +${currentSB}%). Try enabling Size Boost events (Solar Magnifier / Volcanic Eruption) or Potions.`
+			`Weight >= ${options.minWeightKg} kg is unreachable under current conditions: requires at least +${weightInfo.minSizeBoostNeededPct}% Size Boost (highest reached +${currentSB}%). Try enabling Size Boost events (${eventHint}) or Potions.`
 		);
 	}
 	if (modifierInfo.warning) {

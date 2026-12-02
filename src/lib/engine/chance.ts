@@ -1,6 +1,6 @@
 import { MODIFIERS } from '#lib/data/index.ts';
 import { resolveSavedBuild } from '#lib/engine/loadout.ts';
-import { calculateBuildStats } from '#lib/engine/stats.ts';
+import { calculateBuildStats, isCalderaIslandLocation } from '#lib/engine/stats.ts';
 import type {
 	CalculatedStats,
 	MineralEntry,
@@ -566,11 +566,17 @@ export function calculateMineralChances(
 	);
 
 	const isChestOnly = locations.length === 0 && chests.length > 0;
-	const weightInfo = calculateWeightChance(inputs);
+	const weightInfoNoEruption = inputs.volcanicEruption
+		? calculateWeightChance({ ...inputs, volcanicEruption: false })
+		: calculateWeightChance(inputs);
+	const weightInfoWithEruption = inputs.volcanicEruption
+		? calculateWeightChance(inputs)
+		: weightInfoNoEruption;
 	const modifierInfo = calculateModifierChance(inputs, isChestOnly);
-	const combinedConditionChance = weightInfo.probability * modifierInfo.probability;
 
 	if (isChestOnly) {
+		const weightInfo = weightInfoNoEruption;
+		const combinedConditionChance = weightInfo.probability * modifierInfo.probability;
 		const sortedChests = [...chests].sort((a, b) => b.chance_percent - a.chance_percent);
 		const bestChest = sortedChests[0];
 
@@ -636,21 +642,24 @@ export function calculateMineralChances(
 		Number.isFinite(cycleSeconds) && cycleSeconds > 0 ? 60 / cycleSeconds : 0;
 
 	const sortedLocations = [...locations].sort((a, b) => b.chance_percent - a.chance_percent);
-	const bestLoc = sortedLocations[0] ?? null;
 
-	const rows: LocationChanceRow[] = sortedLocations.map((loc, idx) => {
+	const evalRows = sortedLocations.map((loc) => {
 		const bp = Number(loc.chance_percent) / 100;
-		const effRollProb = bp * combinedConditionChance;
+		const eruptionHere =
+			inputs.volcanicEruption &&
+			(loc.location === 'Generic' || isCalderaIslandLocation(loc.location));
+		const locWeightInfo = eruptionHere ? weightInfoWithEruption : weightInfoNoEruption;
+		const effRollProb = bp * locWeightInfo.probability * modifierInfo.probability;
 		const pAtt = calcAttemptProbability(effRollProb, rollsPerPan);
 		const a50 = attemptsForTarget(pAtt, 0.5);
 		const a90 = attemptsForTarget(pAtt, 0.9);
 		const a99 = attemptsForTarget(pAtt, 0.99);
 
-		return {
+		const row: LocationChanceRow = {
 			sourceName: loc.location,
 			locationName: loc.location,
 			isChest: false,
-			isBest: idx === 0,
+			isBest: false,
 			basePercent: Number(loc.chance_percent),
 			baseOneIn: fmtOneIn(bp),
 			effectiveRollProb: effRollProb,
@@ -663,12 +672,31 @@ export function calculateMineralChances(
 			t90: Number.isFinite(a90) && Number.isFinite(cycleSeconds) ? a90 * cycleSeconds : Infinity,
 			t99: Number.isFinite(a99) && Number.isFinite(cycleSeconds) ? a99 * cycleSeconds : Infinity
 		};
+
+		return {
+			loc,
+			locWeightInfo,
+			row
+		};
 	});
+
+	evalRows.sort(
+		(a, b) => b.row.pAttempt - a.row.pAttempt || b.row.basePercent - a.row.basePercent
+	);
+	if (evalRows.length > 0) {
+		evalRows[0].row.isBest = true;
+	}
+	const bestEval = evalRows[0] ?? null;
+	const bestLoc = bestEval?.loc ?? null;
+	const bestRow = bestEval?.row ?? null;
+	const weightInfo = bestEval?.locWeightInfo ?? weightInfoNoEruption;
+	const combinedConditionChance = weightInfo.probability * modifierInfo.probability;
+	const rows: LocationChanceRow[] = evalRows.map((e) => e.row);
 
 	for (const chest of chests) {
 		const cp = Number(chest.chance_percent) / 100;
 		const chestModifierInfo = calculateModifierChance(inputs, true);
-		const effP = cp * weightInfo.probability * chestModifierInfo.probability;
+		const effP = cp * weightInfoNoEruption.probability * chestModifierInfo.probability;
 		rows.push({
 			sourceName: `${chest.location} - ${chest.name}`,
 			locationName: chest.name,
@@ -688,7 +716,6 @@ export function calculateMineralChances(
 		});
 	}
 
-	const bestRow = rows.find((r) => r.isBest) ?? null;
 	const bestBasePct = bestLoc ? Number(bestLoc.chance_percent) : 0;
 
 	return {
@@ -919,13 +946,15 @@ export function extractChanceInputsFromBuild(
 	const resolved = resolveSavedBuild(saved, museum);
 	const opts: Partial<ChanceInputs> =
 		typeof current === 'string' ? { timeMethod: current } : (current ?? {});
+	const timeMethod = opts.timeMethod ?? 'autopan';
+	const hasMastered = saved.shovelEnchantId === 'shovel-mastered';
 	const stats = calculateBuildStats(resolved, {
 		isNight: Boolean(opts.isNight),
 		solarMagnifier: Boolean(opts.solarMagnifier),
-		modifierSurge: Boolean(opts.modifierSurge)
+		modifierSurge: Boolean(opts.modifierSurge),
+		volcanicEruption: Boolean(opts.volcanicEruption),
+		hasFullDigQuality: timeMethod === 'sand' || hasMastered
 	});
-	const timeMethod = opts.timeMethod ?? 'autopan';
-	const hasMastered = saved.shovelEnchantId === 'shovel-mastered';
 	const digCritChance = getBuildDigCritChance(saved.shovelEnchantId, saved.runeIds);
 	const base = statsToChanceValues(stats, {
 		isNight: Boolean(opts.isNight),

@@ -131,10 +131,57 @@ export function createEmptyLoadout(): BuildLoadout {
 	};
 }
 
+/** Panning locations on Caldera Island where the Volcanic Eruption event applies (1.5x ore size & 1.5x ores/pan). */
+export const CALDERA_ISLAND_LOCATIONS: ReadonlySet<string> = new Set([
+	'Volcanic Sands',
+	'Volcanic Springs',
+	'Windswept Beach',
+	'The Magma Furnace',
+	'Infernal Heart'
+]);
+
+/** Returns true if the given location name is on Caldera Island (eligible for Volcanic Eruption). */
+export function isCalderaIslandLocation(locationName: string | null | undefined): boolean {
+	if (!locationName) return false;
+	return CALDERA_ISLAND_LOCATIONS.has(locationName);
+}
+
 export interface CalculateBuildStatsOptions {
 	isNight?: boolean;
 	solarMagnifier?: boolean;
 	modifierSurge?: boolean;
+	volcanicEruption?: boolean;
+	/** Whether the build digs at 100% quality (manual Sandshaking or Mastered shovel enchant). Defaults to true when omitted. */
+	hasFullDigQuality?: boolean;
+}
+
+/**
+ * Average number of minerals obtained from a single full pan:
+ * sqrt(Capacity) * (1.08 at 100% dig quality) * (1.5 during Volcanic Eruption).
+ */
+export function getAverageOresPerPan(
+	capacity: number,
+	hasFullDigQuality = true,
+	volcanicEruption = false
+): number {
+	const cap = Math.max(0, Number(capacity) || 0);
+	if (cap <= 0) return 0;
+	const qualityMult = hasFullDigQuality ? 1.08 : 1.0;
+	const eventMult = volcanicEruption ? 1.5 : 1.0;
+	return Math.sqrt(cap) * qualityMult * eventMult;
+}
+
+/**
+ * Embalmer's Salt Sell Boost bonus (decimal, e.g. 0.22 = +22%):
+ * +0.25% per mineral obtained in an average pan, capped at +100% (1.0).
+ */
+export function getEmbalmersSaltSellBoost(
+	capacity: number,
+	hasFullDigQuality = true,
+	volcanicEruption = false
+): number {
+	const ores = getAverageOresPerPan(capacity, hasFullDigQuality, volcanicEruption);
+	return Math.min(1.0, 0.0025 * ores);
 }
 
 /** Aggregates base, flat, and percentage boost contributions across all equipped slots. */
@@ -226,9 +273,21 @@ export function calculateBuildStats(
 
 	const trinketId = loadout.pan ? (loadout.panTrinket?.id ?? null) : null;
 	if (trinketId === 'nomads-compass') {
-		boosts.luck += 0.15;
+		// 6 charted deposits × +15% = ×1.9 multiplier on final Luck
+		multipliers.luck *= 1.9;
+		multipliers.nightLuck *= 1.9;
 	} else if (trinketId === 'embalmers-salt') {
-		boosts.sellBoost += 1.0;
+		const capacityFinal = Math.max(
+			0,
+			calculateFinalStat(bases.capacity, flats.capacity, boosts.capacity) * multipliers.capacity
+		);
+		if (capacityFinal > 0) {
+			boosts.sellBoost += getEmbalmersSaltSellBoost(
+				capacityFinal,
+				options?.hasFullDigQuality ?? true,
+				Boolean(options?.volcanicEruption)
+			);
+		}
 	} else if (trinketId === 'senet-die') {
 		// 6-sided die on final Luck: (0.5 + 0.75 + 1 + 1.25 + 1.5 + 3) / 6 = 4/3 expected multiplier
 		multipliers.luck *= 4 / 3;

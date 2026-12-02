@@ -661,6 +661,7 @@
 							</button>
 							<button
 								type="button"
+								title="Volcanic Eruption — only applies on Caldera Island (Volcanic Sands, Volcanic Springs, Windswept Beach, The Magma Furnace, Infernal Heart)"
 								onclick={() => (inputs.volcanicEruption = !inputs.volcanicEruption)}
 								class={`rounded-lg border px-2 py-1 text-[11px] font-medium transition ${
 									inputs.volcanicEruption
@@ -668,7 +669,7 @@
 										: 'border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600'
 								}`}
 							>
-								Eruption (1.5×)
+								Eruption (Caldera 1.5×)
 							</button>
 							<button
 								type="button"
