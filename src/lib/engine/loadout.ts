@@ -9,7 +9,14 @@ import {
 	TRINKETS
 } from '#lib/data/index.ts';
 import { calculateMuseumSummary, museumToBoostSource } from '#lib/engine/museum.ts';
-import { ALL_STAT_KEYS, MAX_RING_SLOTS, STAT_LABELS, isBoostOnlyStat } from '#lib/engine/stats.ts';
+import {
+	ALL_STAT_KEYS,
+	MAX_RING_SLOTS,
+	STAT_LABELS,
+	getPanStaticPassiveModifiers,
+	getShovelStaticPassiveModifiers,
+	isBoostOnlyStat
+} from '#lib/engine/stats.ts';
 import type {
 	BoostSource,
 	BuildLoadout,
@@ -290,7 +297,8 @@ export function createDefaultSavedBuild(name = 'New Build'): SavedBuild {
 		rings: Array.from({ length: MAX_RING_SLOTS }, () => null),
 		runeIds: [],
 		boostIds: [],
-		museumId: null
+		museumId: null,
+		dredgeMasterLuck: 0
 	};
 }
 
@@ -328,6 +336,13 @@ export function resolveSavedBuild(
 		extraSources.push(museumToBoostSource(museum));
 	}
 
+	const dredgeLuck =
+		typeof saved.dredgeMasterLuck === 'number' &&
+		Number.isFinite(saved.dredgeMasterLuck) &&
+		saved.dredgeMasterLuck > 0
+			? Math.round(saved.dredgeMasterLuck)
+			: 0;
+
 	return {
 		pan,
 		panEnchant,
@@ -338,7 +353,8 @@ export function resolveSavedBuild(
 		charm,
 		rings,
 		runes,
-		extraSources
+		extraSources,
+		...(dredgeLuck > 0 ? { extraFlats: { luck: dredgeLuck } } : {})
 	};
 }
 
@@ -451,6 +467,18 @@ export function collectActivePassives(
 		}
 	}
 
+	if (
+		typeof saved.dredgeMasterLuck === 'number' &&
+		Number.isFinite(saved.dredgeMasterLuck) &&
+		saved.dredgeMasterLuck > 0
+	) {
+		entries.push({
+			source: 'Dredge Master',
+			category: 'Quest',
+			text: `+${Math.round(saved.dredgeMasterLuck)} Flat Luck`
+		});
+	}
+
 	return entries;
 }
 
@@ -477,29 +505,59 @@ export interface ToolPreview {
 
 function collectExtraBonuses(
 	enchant: Enchant | null,
-	coreKeys: ReadonlySet<StatKey>
+	coreKeys: ReadonlySet<StatKey>,
+	staticPassiveMods?: StatModifiers
 ): ToolExtraBonus[] {
-	if (!enchant) return [];
-	const extras: ToolExtraBonus[] = [];
-	const mods = enchant.modifiers;
+	const boostTotals = new Map<StatKey, number>();
+	const flatTotals = new Map<StatKey, number>();
 
+	if (enchant) {
+		const mods = enchant.modifiers;
+		for (const key of ALL_STAT_KEYS) {
+			if (coreKeys.has(key)) continue;
+			const boostVal = mods.boosts?.[key];
+			if (boostVal !== undefined && Math.abs(boostVal) > 1e-6) {
+				boostTotals.set(key, (boostTotals.get(key) ?? 0) + boostVal);
+			}
+			const flatVal = (mods.base?.[key] ?? 0) + (mods.flats?.[key] ?? 0);
+			if (Math.abs(flatVal) > 1e-6) {
+				flatTotals.set(key, (flatTotals.get(key) ?? 0) + flatVal);
+			}
+		}
+	}
+
+	if (staticPassiveMods) {
+		for (const key of ALL_STAT_KEYS) {
+			const boostVal = staticPassiveMods.boosts?.[key];
+			if (boostVal !== undefined && Math.abs(boostVal) > 1e-6) {
+				boostTotals.set(key, (boostTotals.get(key) ?? 0) + boostVal);
+			}
+			if (!coreKeys.has(key)) {
+				const flatVal = (staticPassiveMods.base?.[key] ?? 0) + (staticPassiveMods.flats?.[key] ?? 0);
+				if (Math.abs(flatVal) > 1e-6) {
+					flatTotals.set(key, (flatTotals.get(key) ?? 0) + flatVal);
+				}
+			}
+		}
+	}
+
+	const extras: ToolExtraBonus[] = [];
 	for (const key of ALL_STAT_KEYS) {
-		if (coreKeys.has(key)) continue;
-		const boostVal = mods.boosts?.[key];
-		if (boostVal !== undefined && Math.abs(boostVal) > 1e-6) {
+		const bVal = boostTotals.get(key);
+		if (bVal !== undefined && Math.abs(bVal) > 1e-6) {
 			extras.push({
 				key,
 				label: STAT_LABELS[key],
-				value: boostVal,
+				value: bVal,
 				isPercent: true
 			});
 		}
-		const flatVal = (mods.base?.[key] ?? 0) + (mods.flats?.[key] ?? 0);
-		if (Math.abs(flatVal) > 1e-6) {
+		const fVal = flatTotals.get(key);
+		if (fVal !== undefined && Math.abs(fVal) > 1e-6) {
 			extras.push({
 				key,
 				label: STAT_LABELS[key],
-				value: flatVal,
+				value: fVal,
 				isPercent: false
 			});
 		}
@@ -511,7 +569,7 @@ function collectExtraBonuses(
 const PAN_CORE_KEYS = ['luck', 'capacity', 'shakeStrength', 'shakeSpeed'] as const;
 const PAN_CORE_SET: ReadonlySet<StatKey> = new Set(PAN_CORE_KEYS);
 
-/** Computes a Pan's stats after applying its Pan Enchant (multipliers, flats, boosts). */
+/** Computes a Pan's stats after applying its Pan Enchant (multipliers, flats, boosts) and innate static passives. */
 export function computePanPreview(pan: Pan, enchant: Enchant | null): ToolPreview {
 	const mods = enchant?.modifiers;
 	const stats: ToolStatPreviewItem[] = PAN_CORE_KEYS.map((key) => {
@@ -533,14 +591,14 @@ export function computePanPreview(pan: Pan, enchant: Enchant | null): ToolPrevie
 
 	return {
 		stats,
-		extraBonuses: collectExtraBonuses(enchant, PAN_CORE_SET)
+		extraBonuses: collectExtraBonuses(enchant, PAN_CORE_SET, getPanStaticPassiveModifiers(pan.id))
 	};
 }
 
 const SHOVEL_CORE_KEYS = ['digStrength', 'digSpeed', 'toughness'] as const;
 const SHOVEL_CORE_SET: ReadonlySet<StatKey> = new Set(SHOVEL_CORE_KEYS);
 
-/** Computes a Shovel's static stats after applying non-conditional Shovel Enchant bonuses. */
+/** Computes a Shovel's static stats after applying non-conditional Shovel Enchant bonuses and innate passives. */
 export function computeShovelPreview(shovel: Shovel, enchant: Enchant | null): ToolPreview {
 	const mods = enchant?.modifiers;
 	const stats: ToolStatPreviewItem[] = SHOVEL_CORE_KEYS.map((key) => {
@@ -561,6 +619,10 @@ export function computeShovelPreview(shovel: Shovel, enchant: Enchant | null): T
 
 	return {
 		stats,
-		extraBonuses: collectExtraBonuses(enchant, SHOVEL_CORE_SET)
+		extraBonuses: collectExtraBonuses(
+			enchant,
+			SHOVEL_CORE_SET,
+			getShovelStaticPassiveModifiers(shovel.id)
+		)
 	};
 }

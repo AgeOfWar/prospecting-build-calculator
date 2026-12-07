@@ -768,6 +768,74 @@
 			</section>
 
 			<section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
+				<div class="flex flex-wrap items-center justify-between gap-2">
+					<div>
+						<h2 class="text-base font-semibold text-white">Dredge Master Luck</h2>
+						<p class="text-xs text-slate-400">
+							Permanent +3 Flat Luck per Dredge Master quest (added to Flats before Boosts).
+						</p>
+					</div>
+					<div class="flex items-center gap-2">
+						{#if (build.dredgeMasterLuck ?? 0) > 0}
+							<span class="rounded-md bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-medium text-emerald-300 ring-1 ring-emerald-500/20">
+								+{build.dredgeMasterLuck} Flat Luck
+							</span>
+							<button
+								type="button"
+								onclick={() => (build = { ...build, dredgeMasterLuck: 0 })}
+								class="rounded-md border border-slate-700 bg-slate-800 px-2.5 py-1 text-xs font-medium text-slate-300 transition hover:text-white"
+							>
+								Reset
+							</button>
+						{/if}
+					</div>
+				</div>
+
+				<div class="mt-3 grid gap-3 sm:grid-cols-2">
+					<div>
+						<label for="dredge-master-luck" class="block text-xs font-medium text-slate-400">
+							Extra Flat Luck
+						</label>
+						<input
+							id="dredge-master-luck"
+							type="number"
+							min="0"
+							step="3"
+							value={build.dredgeMasterLuck ?? 0}
+							oninput={(e) => {
+								const val = Number((e.currentTarget as HTMLInputElement).value);
+								build = {
+									...build,
+									dredgeMasterLuck: Number.isFinite(val) && val > 0 ? Math.round(val) : 0
+								};
+							}}
+							class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+						/>
+					</div>
+					<div>
+						<label for="dredge-master-quests" class="block text-xs font-medium text-slate-400">
+							Quests Completed (×3 Luck)
+						</label>
+						<input
+							id="dredge-master-quests"
+							type="number"
+							min="0"
+							step="1"
+							value={Math.floor((build.dredgeMasterLuck ?? 0) / 3)}
+							oninput={(e) => {
+								const val = Number((e.currentTarget as HTMLInputElement).value);
+								build = {
+									...build,
+									dredgeMasterLuck: Number.isFinite(val) && val > 0 ? Math.round(val) * 3 : 0
+								};
+							}}
+							class="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-sm text-slate-100 focus:border-amber-400 focus:outline-none"
+						/>
+					</div>
+				</div>
+			</section>
+
+			<section class="rounded-xl border border-slate-800 bg-slate-900/60 p-5">
 				<div class="flex flex-wrap items-center justify-between gap-3">
 					<div>
 						<h2 class="text-base font-semibold text-white">Runes</h2>

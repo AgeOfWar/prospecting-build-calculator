@@ -1,6 +1,10 @@
 import { MODIFIERS } from '#lib/data/index.ts';
 import { resolveSavedBuild } from '#lib/engine/loadout.ts';
-import { calculateBuildStats, isCalderaIslandLocation } from '#lib/engine/stats.ts';
+import {
+	calculateBuildStats,
+	hasGalacticVoidtornTool,
+	isCalderaIslandLocation
+} from '#lib/engine/stats.ts';
 import type {
 	CalculatedStats,
 	MineralEntry,
@@ -980,7 +984,9 @@ export function extractChanceInputsFromBuild(
 		modifierSurge: opts.modifierSurge ?? false,
 		isNight: opts.isNight ?? false,
 		hasCrystalTouch: saved.shovelEnchantId === 'shovel-crystal-touch',
-		hasVoidTouched: saved.shovelEnchantId === 'shovel-void-touched',
+		hasVoidTouched:
+			saved.shovelEnchantId === 'shovel-void-touched' ||
+			hasGalacticVoidtornTool(saved.panId, saved.shovelId),
 		hasPurityRune: saved.runeIds.includes('purity'),
 		hasAlchemistsCrucible: Boolean(saved.panId && saved.panTrinketId === 'alchemists-crucible')
 	};

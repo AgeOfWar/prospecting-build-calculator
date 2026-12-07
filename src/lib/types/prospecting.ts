@@ -177,6 +177,8 @@ export interface SavedBuild {
 	runeIds: string[];
 	boostIds: string[];
 	museumId?: string | null;
+	/** Permanent flat Luck granted by Dredge Master quests (+3 Flat Luck per quest). */
+	dredgeMasterLuck?: number;
 }
 
 export interface StatBreakdown {

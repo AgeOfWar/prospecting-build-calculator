@@ -77,6 +77,9 @@ export function normalizeSavedBuild(raw: unknown): SavedBuild | null {
 	const rings = Array.from({ length: MAX_RING_SLOTS }, (_, idx) =>
 		normalizeJewelrySelection(rawRings[idx])
 	);
+	const rawDredgeLuck = typeof obj.dredgeMasterLuck === 'number' ? obj.dredgeMasterLuck : 0;
+	const dredgeMasterLuck =
+		Number.isFinite(rawDredgeLuck) && rawDredgeLuck > 0 ? Math.round(rawDredgeLuck) : 0;
 
 	return {
 		id,
@@ -92,7 +95,8 @@ export function normalizeSavedBuild(raw: unknown): SavedBuild | null {
 		rings,
 		runeIds: normalizeStringArray(obj.runeIds),
 		boostIds: normalizeStringArray(obj.boostIds),
-		museumId: normalizeStringOrNull(obj.museumId)
+		museumId: normalizeStringOrNull(obj.museumId),
+		dredgeMasterLuck
 	};
 }
 

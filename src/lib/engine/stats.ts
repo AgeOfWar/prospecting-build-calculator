@@ -115,6 +115,115 @@ function createZeroMap(): Record<StatKey, number> {
 	return createFilledMap(0);
 }
 
+/** Static percentage/stat passives innate to each Pan (applied to loadout boosts). */
+export const PAN_STATIC_PASSIVE_MODIFIERS: Readonly<Record<string, StatModifiers>> = {
+	'magnetic-pan': { boosts: { sizeBoost: 0.25 } },
+	'meteoric-pan': { boosts: { modifierBoost: 0.25 } },
+	'diamond-pan': { boosts: { modifierBoost: 0.1, sizeBoost: 0.1 } },
+	'aurora-pan': { boosts: { modifierBoost: 0.25 } },
+	'obsidian-pan': { boosts: { sizeBoost: 0.1 } },
+	worldshaker: { boosts: { sizeBoost: 0.25 } },
+	'dragonflame-pan': { boosts: { sizeBoost: -0.1 } },
+	'fossilized-pan': { boosts: { modifierBoost: 0.5 } },
+	'frostbite-pan': { boosts: { sizeBoost: 0.25 } },
+	'lifetouched-pan': { boosts: { modifierBoost: 0.5 } },
+	'abyssal-pan': { boosts: { sizeBoost: 0.2 } },
+	'blightflow-pan': { boosts: { sizeBoost: 0.25 } },
+	'nebula-pan': { boosts: { modifierBoost: 0.25, sizeBoost: 0.33, luck: 0.1 } },
+	'pharaohs-pan': { boosts: { modifierBoost: 0.2, sellBoost: 0.4, sizeBoost: 0.4 } },
+	'galactic-pan': { boosts: { sizeBoost: 0.25 } }
+};
+
+/** Static percentage/stat passives innate to each Shovel (applied to loadout boosts). */
+export const SHOVEL_STATIC_PASSIVE_MODIFIERS: Readonly<Record<string, StatModifiers>> = {
+	starcrusher: { boosts: { luck: 0.1 } }
+};
+
+export function getPanStaticPassiveModifiers(panId: string | null | undefined): StatModifiers | undefined {
+	if (!panId) return undefined;
+	return PAN_STATIC_PASSIVE_MODIFIERS[panId];
+}
+
+export function getShovelStaticPassiveModifiers(shovelId: string | null | undefined): StatModifiers | undefined {
+	if (!shovelId) return undefined;
+	return SHOVEL_STATIC_PASSIVE_MODIFIERS[shovelId];
+}
+
+export function hasGalacticVoidtornTool(
+	panId: string | null | undefined,
+	shovelId: string | null | undefined
+): boolean {
+	return panId === 'galactic-pan' || shovelId === 'galactic-shovel';
+}
+
+export interface DynamicToolPassiveBoosts {
+	luck: number;
+	capacity: number;
+	digSpeed: number;
+	shakeSpeed: number;
+	digStrength: number;
+	shakeStrength: number;
+}
+
+/**
+ * Computes conditional tool passives that depend on set pairing, day/night, or active totems:
+ * - Sun Blessing (Pharaoh's Pan + Pharaoh's Shovel): active during day or with Luminant Totem.
+ *   1 piece = 50% charge (+100% Luck, +50% Dig/Shake Speed, +0% Capacity).
+ *   2 pieces = 100% charge (+200% Luck, +100% Dig/Shake Speed, +40% Capacity).
+ * - Astral Totem Resonance (Nebula Pan / Starcrusher): +25% Luck w/ Luck Totem,
+ *   +25% Dig/Shake Strength w/ Strength Totem, +20% Capacity/Dig/Shake Speed w/ Luminant Totem per piece.
+ */
+export function getDynamicToolPassiveBoosts(
+	panId: string | null | undefined,
+	shovelId: string | null | undefined,
+	isNight: boolean,
+	hasLuckTotem: boolean,
+	hasStrengthTotem: boolean,
+	hasLuminantTotem: boolean
+): DynamicToolPassiveBoosts {
+	const out: DynamicToolPassiveBoosts = {
+		luck: 0,
+		capacity: 0,
+		digSpeed: 0,
+		shakeSpeed: 0,
+		digStrength: 0,
+		shakeStrength: 0
+	};
+
+	const sunPieces =
+		(panId === 'pharaohs-pan' ? 1 : 0) + (shovelId === 'pharaohs-shovel' ? 1 : 0);
+	if (sunPieces > 0 && (!isNight || hasLuminantTotem)) {
+		if (sunPieces === 2) {
+			out.luck += 2.0;
+			out.digSpeed += 1.0;
+			out.shakeSpeed += 1.0;
+			out.capacity += 0.4;
+		} else {
+			out.luck += 1.0;
+			out.digSpeed += 0.5;
+			out.shakeSpeed += 0.5;
+		}
+	}
+
+	const astralPieces = (panId === 'nebula-pan' ? 1 : 0) + (shovelId === 'starcrusher' ? 1 : 0);
+	if (astralPieces > 0) {
+		if (hasLuckTotem) {
+			out.luck += 0.25 * astralPieces;
+		}
+		if (hasStrengthTotem) {
+			out.digStrength += 0.25 * astralPieces;
+			out.shakeStrength += 0.25 * astralPieces;
+		}
+		if (hasLuminantTotem) {
+			out.capacity += 0.2 * astralPieces;
+			out.digSpeed += 0.2 * astralPieces;
+			out.shakeSpeed += 0.2 * astralPieces;
+		}
+	}
+
+	return out;
+}
+
 /** Creates an empty loadout with 8 empty ring slots. */
 export function createEmptyLoadout(): BuildLoadout {
 	return {
@@ -203,9 +312,11 @@ export function calculateBuildStats(
 			shakeStrength: loadout.pan.stats.shakeStrength * (panMultipliers?.shakeStrength ?? 1),
 			shakeSpeed: loadout.pan.stats.shakeSpeed * (panMultipliers?.shakeSpeed ?? 1)
 		});
+		applyModifiers(bases, flats, boosts, multipliers, getPanStaticPassiveModifiers(loadout.pan.id));
 	}
 	if (loadout.shovel) {
 		addStatMap(bases, loadout.shovel.stats);
+		applyModifiers(bases, flats, boosts, multipliers, getShovelStaticPassiveModifiers(loadout.shovel.id));
 	}
 
 	if (loadout.panEnchant) {
@@ -247,12 +358,33 @@ export function calculateBuildStats(
 		}
 	}
 
+	let hasLuckTotem = false;
+	let hasStrengthTotem = false;
+	let hasLuminantTotem = false;
 	for (const source of loadout.extraSources) {
+		if (source.id === 'totem-luck-totem') hasLuckTotem = true;
+		else if (source.id === 'totem-strength-totem') hasStrengthTotem = true;
+		else if (source.id === 'totem-luminant-totem') hasLuminantTotem = true;
 		applyModifiers(bases, flats, boosts, multipliers, source.modifiers);
 	}
 
 	addStatMap(flats, loadout.extraFlats);
 	addStatMap(boosts, loadout.extraBoosts);
+
+	const dynToolBoosts = getDynamicToolPassiveBoosts(
+		loadout.pan?.id ?? null,
+		loadout.shovel?.id ?? null,
+		isNight,
+		hasLuckTotem,
+		hasStrengthTotem,
+		hasLuminantTotem
+	);
+	boosts.luck += dynToolBoosts.luck;
+	boosts.capacity += dynToolBoosts.capacity;
+	boosts.digSpeed += dynToolBoosts.digSpeed;
+	boosts.shakeSpeed += dynToolBoosts.shakeSpeed;
+	boosts.digStrength += dynToolBoosts.digStrength;
+	boosts.shakeStrength += dynToolBoosts.shakeStrength;
 
 	if (hasSummitSeeker) {
 		const walkSpeedFinal =

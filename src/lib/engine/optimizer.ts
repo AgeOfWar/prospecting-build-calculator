@@ -55,6 +55,9 @@ import {
 	MAX_RING_SLOTS,
 	calculateBuildStats,
 	getEmbalmersSaltSellBoost,
+	getPanStaticPassiveModifiers,
+	getShovelStaticPassiveModifiers,
+	hasGalacticVoidtornTool,
 	isCalderaIslandLocation
 } from '#lib/engine/stats.ts';
 import type {
@@ -574,7 +577,11 @@ function evalScoreFromAcc(
 	baseRollProb: number | null,
 	isChestOnly: boolean,
 	modPrecomp: ModifierPrecomp,
-	hasPan: boolean,
+	panId: string | null,
+	shovelId: string | null,
+	hasLuckTotem: boolean,
+	hasStrengthTotem: boolean,
+	hasLuminantTotem: boolean,
 	trinketId: string | null,
 	hasPurityRune: boolean,
 	hasSummitSeeker: boolean,
@@ -590,10 +597,48 @@ function evalScoreFromAcc(
 	nonMoneyVolcanicEruption = false
 ): EvalScore {
 	const q = getDigQualityMultipliers(options.timeMethod, hasMastered);
+	const hasPan = panId !== null;
+
+	// Dynamic tool passives (Sun Blessing + Astral Totem Resonance)
+	let dynLuckBoost = 0;
+	let dynCapBoost = 0;
+	let dynDigSpdBoost = 0;
+	let dynShakeSpdBoost = 0;
+	let dynDigStrBoost = 0;
+	let dynShakeStrBoost = 0;
+
+	const sunPieces =
+		(panId === 'pharaohs-pan' ? 1 : 0) + (shovelId === 'pharaohs-shovel' ? 1 : 0);
+	if (sunPieces > 0 && (!options.isNight || hasLuminantTotem)) {
+		if (sunPieces === 2) {
+			dynLuckBoost += 2.0;
+			dynDigSpdBoost += 1.0;
+			dynShakeSpdBoost += 1.0;
+			dynCapBoost += 0.4;
+		} else {
+			dynLuckBoost += 1.0;
+			dynDigSpdBoost += 0.5;
+			dynShakeSpdBoost += 0.5;
+		}
+	}
+
+	const astralPieces = (panId === 'nebula-pan' ? 1 : 0) + (shovelId === 'starcrusher' ? 1 : 0);
+	if (astralPieces > 0) {
+		if (hasLuckTotem) dynLuckBoost += 0.25 * astralPieces;
+		if (hasStrengthTotem) {
+			dynDigStrBoost += 0.25 * astralPieces;
+			dynShakeStrBoost += 0.25 * astralPieces;
+		}
+		if (hasLuminantTotem) {
+			dynCapBoost += 0.2 * astralPieces;
+			dynDigSpdBoost += 0.2 * astralPieces;
+			dynShakeSpdBoost += 0.2 * astralPieces;
+		}
+	}
 
 	const rawCap =
 		(acc.base[S_CAPACITY] + acc.flat[S_CAPACITY]) *
-		(1 + acc.boost[S_CAPACITY]) *
+		(1 + acc.boost[S_CAPACITY] + dynCapBoost) *
 		acc.mult[S_CAPACITY];
 	const capacity = Math.max(1, round2(rawCap));
 	const capacityFinal = Math.max(0, rawCap);
@@ -634,7 +679,7 @@ function evalScoreFromAcc(
 
 	const rawLuck =
 		(acc.base[S_LUCK] + trinketBaseLuck + acc.flat[S_LUCK]) *
-		(1 + acc.boost[S_LUCK]) *
+		(1 + acc.boost[S_LUCK] + dynLuckBoost) *
 		(acc.mult[S_LUCK] * trinketLuckMult);
 	const rawNightLuck =
 		options.isNight
@@ -646,17 +691,17 @@ function evalScoreFromAcc(
 
 	const rawShakeStr =
 		(acc.base[S_SHAKE_STR] + acc.flat[S_SHAKE_STR]) *
-		(1 + acc.boost[S_SHAKE_STR]) *
+		(1 + acc.boost[S_SHAKE_STR] + dynShakeStrBoost) *
 		acc.mult[S_SHAKE_STR];
 	const shakeStrength = rawShakeStr > 0 ? round2(rawShakeStr) : 1;
 
 	let rawShakeSpd =
 		(acc.base[S_SHAKE_SPD] + acc.flat[S_SHAKE_SPD]) *
-		(1 + acc.boost[S_SHAKE_SPD] + summitBonus) *
+		(1 + acc.boost[S_SHAKE_SPD] + summitBonus + dynShakeSpdBoost) *
 		acc.mult[S_SHAKE_SPD];
 	let rawDigSpd =
 		(acc.base[S_DIG_SPD] + acc.flat[S_DIG_SPD]) *
-		(1 + acc.boost[S_DIG_SPD] + summitBonus) *
+		(1 + acc.boost[S_DIG_SPD] + summitBonus + dynDigSpdBoost) *
 		acc.mult[S_DIG_SPD];
 	if (hasEqualizer) {
 		const avgSpd = (rawDigSpd + rawShakeSpd) / 2;
@@ -666,7 +711,9 @@ function evalScoreFromAcc(
 	const shakeSpeedPct = rawShakeSpd > 0 ? Math.round(rawShakeSpd * 100) : 100;
 
 	const rawDigStr =
-		(acc.base[S_DIG_STR] + acc.flat[S_DIG_STR]) * (1 + acc.boost[S_DIG_STR]) * acc.mult[S_DIG_STR];
+		(acc.base[S_DIG_STR] + acc.flat[S_DIG_STR]) *
+		(1 + acc.boost[S_DIG_STR] + dynDigStrBoost) *
+		acc.mult[S_DIG_STR];
 	const effectiveDigStr = rawDigStr * q.digStrengthMultiplier;
 	const digsToFill =
 		effectiveDigStr > 0
@@ -971,6 +1018,8 @@ function buildPanPairCandidates(
 
 	const list: PanPairCandidate[] = [];
 	for (const pan of allowedPans) {
+		const panPassive = getPanStaticPassiveModifiers(pan.id);
+		const panPassiveVec = panPassive ? vectorFromStatModifiers(panPassive) : null;
 		for (const enchant of panEnchants) {
 			const vec = createEmptyVector();
 			const mult = enchant?.modifiers.multipliers;
@@ -978,6 +1027,9 @@ function buildPanPairCandidates(
 			vec.base[S_CAPACITY] = pan.stats.capacity * (mult?.capacity ?? 1);
 			vec.base[S_SHAKE_STR] = pan.stats.shakeStrength * (mult?.shakeStrength ?? 1);
 			vec.base[S_SHAKE_SPD] = pan.stats.shakeSpeed * (mult?.shakeSpeed ?? 1);
+			if (panPassiveVec) {
+				addVectorInPlace(vec, panPassiveVec, 1);
+			}
 			if (enchant) {
 				addStatMapToArr(vec.base, enchant.modifiers.base);
 				addStatMapToArr(vec.flat, enchant.modifiers.flats);
@@ -1092,11 +1144,16 @@ function buildShovelPairCandidates(
 
 	const allPairs: ShovelPairCandidate[] = [];
 	for (const shovel of allowedShovels) {
+		const shovelPassive = getShovelStaticPassiveModifiers(shovel.id);
+		const shovelPassiveVec = shovelPassive ? vectorFromStatModifiers(shovelPassive) : null;
 		for (const enchant of allowedEnchants) {
 			const vec = createEmptyVector();
 			vec.base[S_DIG_STR] = shovel.stats.digStrength;
 			vec.base[S_DIG_SPD] = shovel.stats.digSpeed;
 			vec.base[S_TOUGHNESS] = shovel.stats.toughness;
+			if (shovelPassiveVec) {
+				addVectorInPlace(vec, shovelPassiveVec, 1);
+			}
 			if (enchant) {
 				const ev = vectorFromStatModifiers(enchant.modifiers);
 				addVectorInPlace(vec, ev, 1);
@@ -1106,7 +1163,8 @@ function buildShovelPairCandidates(
 				enchant,
 				vec,
 				hasCrystalTouch: enchant?.id === 'shovel-crystal-touch',
-				hasVoidTouched: enchant?.id === 'shovel-void-touched',
+				hasVoidTouched:
+					enchant?.id === 'shovel-void-touched' || shovel.id === 'galactic-shovel',
 				hasMastered: enchant?.id === 'shovel-mastered',
 				hasMythical: enchant?.id === 'shovel-mythical',
 				digCritChance: enchant?.id === 'shovel-overdrive' ? 0.6 : 0
@@ -1822,6 +1880,9 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 		options.potionMode,
 		bannedBoostIds
 	);
+	const luckTotemIdx = boostPool.findIndex((b) => b.boost.id === 'totem-luck-totem');
+	const strengthTotemIdx = boostPool.findIndex((b) => b.boost.id === 'totem-strength-totem');
+	const luminantTotemIdx = boostPool.findIndex((b) => b.boost.id === 'totem-luminant-totem');
 	const { oresByRarity, ridersByRarity } = buildMuseumCandidates(
 		options.museumWeightPct,
 		options.museumRiderMode,
@@ -1875,7 +1936,11 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 	): EvalScore {
 		const sh = shovelPairs[state.shovelIdx];
 		const rs = runeSubsets[state.runeIdx];
-		const hasPan = panPairs[state.panIdx].pan !== null;
+		const panId = panPairs[state.panIdx].pan?.id ?? null;
+		const shovelId = sh.shovel?.id ?? null;
+		const hasLuckTotem = luckTotemIdx !== -1 && state.boostActive[luckTotemIdx];
+		const hasStrengthTotem = strengthTotemIdx !== -1 && state.boostActive[strengthTotemIdx];
+		const hasLuminantTotem = luminantTotemIdx !== -1 && state.boostActive[luminantTotemIdx];
 		const trinketId = trinkets[state.trinketIdx]?.id ?? null;
 		return evalScoreFromAcc(
 			acc,
@@ -1883,14 +1948,18 @@ export function optimizeBuildAndMuseum(rawOptions: OptimizerOptions): OptimizerR
 			baseRollProb,
 			isChestOnly,
 			modPrecomp,
-			hasPan,
+			panId,
+			shovelId,
+			hasLuckTotem,
+			hasStrengthTotem,
+			hasLuminantTotem,
 			trinketId,
 			rs.hasPurity,
 			rs.hasSummitSeeker,
 			rs.hasBunny,
 			rs.hasEqualizer,
 			sh.hasCrystalTouch,
-			sh.hasVoidTouched,
+			sh.hasVoidTouched || hasGalacticVoidtornTool(panId, shovelId),
 			sh.hasMastered,
 			sh.hasMythical,
 			Math.min(1, sh.digCritChance + rs.digCritChance),
