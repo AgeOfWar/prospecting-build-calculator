@@ -91,7 +91,7 @@
 			"digSpeed": 1.5,
 			"toughness": 4
 		},
-		"price": "$4,000,000",
+		"price": "$2,500,000",
 		"location": "Fortune River",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Meteoric_Shovel"
 	},
@@ -103,7 +103,7 @@
 			"digSpeed": 1,
 			"toughness": 4
 		},
-		"price": "$12,500,000",
+		"price": "$6,000,000",
 		"location": "Fortune River",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Diamond_Shovel"
 	},
@@ -115,7 +115,7 @@
 			"digSpeed": 1.1,
 			"toughness": 5
 		},
-		"price": "$40,000,000",
+		"price": "$18,000,000",
 		"location": "Crystal Cavern River",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Divine_Shovel"
 	},
@@ -127,7 +127,7 @@
 			"digSpeed": 1.2,
 			"toughness": 5
 		},
-		"price": "$80,000,000",
+		"price": "$40,000,000",
 		"location": "Caldera Park",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Obsidian_Shovel"
 	},
@@ -139,7 +139,7 @@
 			"digSpeed": 1,
 			"toughness": 5
 		},
-		"price": "$125,000,000",
+		"price": "$80,000,000",
 		"location": "Waterfall Temple",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Earthbreaker"
 	},
@@ -151,7 +151,7 @@
 			"digSpeed": 0.65,
 			"toughness": 6
 		},
-		"price": "$400,000,000",
+		"price": "$300,000,000",
 		"location": "The Magma Furnace",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Dragonflame_Shovel"
 	},
@@ -175,7 +175,7 @@
 			"digSpeed": 1.1,
 			"toughness": 6
 		},
-		"price": "$10,000,000,000",
+		"price": "$6,000,000,000",
 		"location": "Frozen Peak",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Icebreaker"
 	},

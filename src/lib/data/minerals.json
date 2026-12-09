@@ -2,7 +2,7 @@
 	"meta": {
 		"game": "Prospecting",
 		"version": "1.0.0",
-		"lastUpdated": "2026-11-25",
+		"lastUpdated": "2026-12-09",
 		"source": "Official Prospecting Miraheze Wiki (sync-wiki-data.mjs)"
 	},
 	"locations": [
@@ -133,6 +133,24 @@
 			"requiredToughness": 10
 		},
 		{
+			"id": "azuralite_oasis",
+			"name": "Azuralite Oasis",
+			"region": "Crystal",
+			"requiredToughness": 5
+		},
+		{
+			"id": "crystal_cavern_river",
+			"name": "Crystal Cavern River",
+			"region": "Crystal",
+			"requiredToughness": 4
+		},
+		{
+			"id": "the_void",
+			"name": "The Void",
+			"region": "Special",
+			"requiredToughness": 0
+		},
+		{
 			"id": "frozen_peak",
 			"name": "Frozen Peak",
 			"region": "Frost",
@@ -149,24 +167,6 @@
 			"name": "North Pole",
 			"region": "Limited",
 			"requiredToughness": 0
-		},
-		{
-			"id": "the_void",
-			"name": "The Void",
-			"region": "Special",
-			"requiredToughness": 0
-		},
-		{
-			"id": "azuralite_oasis",
-			"name": "Azuralite Oasis",
-			"region": "Crystal",
-			"requiredToughness": 5
-		},
-		{
-			"id": "crystal_cavern_river",
-			"name": "Crystal Cavern River",
-			"region": "Crystal",
-			"requiredToughness": 4
 		},
 		{
 			"id": "abyssal_depths",
@@ -222,6 +222,22 @@
 			"mineral": "Amethyst",
 			"rarity": "common",
 			"locations": [
+				{
+					"location": "The Void",
+					"chance_percent": 18.1132
+				},
+				{
+					"location": "Rubble Creek Sands",
+					"chance_percent": 7.0317
+				},
+				{
+					"location": "Azuralite Oasis",
+					"chance_percent": 4.6223
+				},
+				{
+					"location": "Crystal Cavern River",
+					"chance_percent": 4.2311
+				},
 				{
 					"location": "Pyramid - Tomb Vein 1",
 					"chance_percent": 3.5681
@@ -463,8 +479,16 @@
 					"chance_percent": 73.6822
 				},
 				{
+					"location": "Volcanic Sands",
+					"chance_percent": 45.5285
+				},
+				{
 					"location": "The Magma Furnace",
 					"chance_percent": 45.5279
+				},
+				{
+					"location": "Volcanic Springs",
+					"chance_percent": 38.3949
 				},
 				{
 					"location": "Sandstone Stream",
@@ -479,6 +503,10 @@
 					"chance_percent": 25.8223
 				},
 				{
+					"location": "Windswept Beach",
+					"chance_percent": 24.0936
+				},
+				{
 					"location": "Pyramid - Tomb Vein 2",
 					"chance_percent": 19.8154
 				},
@@ -489,6 +517,10 @@
 				{
 					"location": "Pyramid - Tomb Vein 3",
 					"chance_percent": 19.2707
+				},
+				{
+					"location": "The Void",
+					"chance_percent": 18.1132
 				}
 			],
 			"pricePerKg": 3000
@@ -1654,12 +1686,28 @@
 					"chance_percent": 0.5097
 				},
 				{
+					"location": "The Void",
+					"chance_percent": 0.09057
+				},
+				{
 					"location": "Infernal Heart",
 					"chance_percent": 0.07368
 				},
 				{
+					"location": "Windswept Beach",
+					"chance_percent": 0.06023
+				},
+				{
 					"location": "The Magma Furnace",
 					"chance_percent": 0.05691
+				},
+				{
+					"location": "Volcanic Sands",
+					"chance_percent": 0.05691
+				},
+				{
+					"location": "Volcanic Springs",
+					"chance_percent": 0.05485
 				}
 			],
 			"pricePerKg": 60000
@@ -1913,12 +1961,28 @@
 					"chance_percent": 0.01417
 				},
 				{
+					"location": "Rotwood Swamp",
+					"chance_percent": 0.01085
+				},
+				{
+					"location": "Fungal Marsh",
+					"chance_percent": 0.01085
+				},
+				{
+					"location": "Haunted Creek",
+					"chance_percent": 0.008645
+				},
+				{
 					"location": "Pyramid - Tomb Vein 2",
 					"chance_percent": 0.007822
 				},
 				{
 					"location": "Pyramid - Tomb Vein 1",
 					"chance_percent": 0.005097
+				},
+				{
+					"location": "The Void",
+					"chance_percent": 0.003623
 				}
 			],
 			"pricePerKg": 200000
@@ -3392,6 +3456,10 @@
 			"rarity": "mythic",
 			"locations": [
 				{
+					"location": "The Void",
+					"chance_percent": 0.000002536
+				},
+				{
 					"location": "Pyramid - Tomb Vein 3",
 					"chance_percent": 0.0000017
 				},
@@ -3414,6 +3482,18 @@
 				{
 					"location": "Pyramid - Tomb Vein 1",
 					"chance_percent": 5.607e-7
+				},
+				{
+					"location": "Meteor Falls",
+					"chance_percent": 5.425e-7
+				},
+				{
+					"location": "Starfall River",
+					"chance_percent": 5.425e-7
+				},
+				{
+					"location": "Astral Caverns",
+					"chance_percent": 5.2e-7
 				}
 			],
 			"pricePerKg": 4444444
@@ -4056,14 +4136,14 @@
 			"mineral": "Feather of Ma'at",
 			"rarity": "exotic",
 			"locations": [],
+			"pricePerKg": 20000000000,
 			"chests": [
 				{
 					"name": "Sarcophagus Chest",
 					"location": "Pharaoh's Tomb",
 					"chance_percent": 0.1334
 				}
-			],
-			"pricePerKg": 20000000000
+			]
 		},
 		{
 			"mineral": "Forgotten Totem",

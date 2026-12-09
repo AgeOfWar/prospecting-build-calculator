@@ -3864,7 +3864,7 @@
 		"slot": "ring",
 		"modifiers": {
 			"base": {
-				"luck": 250,
+				"luck": 350,
 				"digStrength": 140,
 				"shakeStrength": 45
 			},
@@ -3888,7 +3888,7 @@
 		"statRanges": {
 			"luck": [
 				80,
-				250
+				350
 			],
 			"digStrength": [
 				40,
@@ -3909,7 +3909,7 @@
 		},
 		"sixStarModifiers": {
 			"base": {
-				"luck": 250,
+				"luck": 350,
 				"digStrength": 140,
 				"shakeStrength": 45
 			},
@@ -3932,7 +3932,7 @@
 		"sixStarStatRanges": {
 			"luck": [
 				80,
-				250
+				350
 			],
 			"digStrength": [
 				40,
@@ -3951,7 +3951,7 @@
 				0.41
 			]
 		},
-		"rawStats": "Luck 80 – 250\nDig Strength 40 – 140\nDig Speed 15 – 41%\nShake Strength 10 – 45\nShake Speed 15 – 41%\nTomb Jar Finds 1 – 1",
+		"rawStats": "Luck 80 – 350\nDig Strength 40 – 140\nDig Speed 15 – 41%\nShake Strength 10 – 45\nShake Speed 15 – 41%\nTomb Jar Finds 2 – 2",
 		"price": "$2,500,000,000",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Blueprint",
 		"passive": "A bronze ring wrapped in linen and set with a natron crystal. ONLY ONE CAN BE WORN AT THE SAME TIME. Requires the Blueprint before it can be crafted."
@@ -4294,8 +4294,9 @@
 				"capacity": 460
 			},
 			"boosts": {
-				"modifierBoost": 0.72,
-				"sizeBoost": 0.9
+				"modifierBoost": 1,
+				"sizeBoost": 0.9,
+				"sellBoost": 0.6
 			}
 		},
 		"rarity": "Exotic",
@@ -4306,7 +4307,8 @@
 			},
 			"boosts": {
 				"modifierBoost": 0.2,
-				"sizeBoost": 0.3
+				"sizeBoost": 0.3,
+				"sellBoost": 0.2
 			}
 		},
 		"statRanges": {
@@ -4320,11 +4322,15 @@
 			],
 			"modifierBoost": [
 				0.2,
-				0.72
+				1
 			],
 			"sizeBoost": [
 				0.3,
 				0.9
+			],
+			"sellBoost": [
+				0.2,
+				0.6
 			]
 		},
 		"sixStarModifiers": {
@@ -4333,8 +4339,9 @@
 				"capacity": 460
 			},
 			"boosts": {
-				"modifierBoost": 0.72,
-				"sizeBoost": 0.9
+				"modifierBoost": 1,
+				"sizeBoost": 0.9,
+				"sellBoost": 0.6
 			}
 		},
 		"sixStarMinModifiers": {
@@ -4344,7 +4351,8 @@
 			},
 			"boosts": {
 				"modifierBoost": 0.2,
-				"sizeBoost": 0.3
+				"sizeBoost": 0.3,
+				"sellBoost": 0.2
 			}
 		},
 		"sixStarStatRanges": {
@@ -4358,14 +4366,18 @@
 			],
 			"modifierBoost": [
 				0.2,
-				0.72
+				1
 			],
 			"sizeBoost": [
 				0.3,
 				0.9
+			],
+			"sellBoost": [
+				0.2,
+				0.6
 			]
 		},
-		"rawStats": "Luck 500 – 1,100\nCapacity 150 – 460\nModifier Boost 20 – 72%\nSize Boost 30 – 90%\nTrap Ward 20 – 47%",
+		"rawStats": "Luck 500 – 1,100\nCapacity 150 – 460\nModifier Boost 20 – 100%\nSize Boost 30 – 90%\nSell Boost 20 – 60%\nTrap Ward 20 – 47%",
 		"price": "$6,000,000,000",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Blueprint",
 		"passive": "A winged scarab laid over the heart of the dead to protect it. Requires the Blueprint before it can be crafted."
@@ -4380,7 +4392,7 @@
 				"walkSpeed": 4
 			},
 			"boosts": {
-				"sellBoost": 1.8,
+				"sellBoost": 2,
 				"sizeBoost": 1
 			}
 		},
@@ -4402,7 +4414,7 @@
 			],
 			"sellBoost": [
 				0.5,
-				1.8
+				2
 			],
 			"sizeBoost": [
 				0.3,
@@ -4419,7 +4431,7 @@
 				"walkSpeed": 4
 			},
 			"boosts": {
-				"sellBoost": 1.8,
+				"sellBoost": 2,
 				"sizeBoost": 1
 			}
 		},
@@ -4440,7 +4452,7 @@
 			],
 			"sellBoost": [
 				0.5,
-				1.8
+				2
 			],
 			"sizeBoost": [
 				0.3,
@@ -4451,7 +4463,7 @@
 				4
 			]
 		},
-		"rawStats": "Luck 400 – 1,000\nSell Boost 50 – 180%\nSize Boost 30 – 100%\nWalkSpeed 1 – 4\nTomb Time 15 – 42",
+		"rawStats": "Luck 400 – 1,000\nSell Boost 50 – 200%\nSize Boost 30 – 100%\nWalkSpeed 1 – 4\nTomb Time 15 – 42",
 		"price": "$8,000,000,000",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Blueprint",
 		"passive": "The striped headcloth of a pharaoh. Worn only by royalty. Requires the Blueprint before it can be crafted."
@@ -4840,7 +4852,8 @@
 		"slot": "ring",
 		"modifiers": {
 			"base": {
-				"luck": 800
+				"luck": 800,
+				"walkSpeed": 3
 			},
 			"boosts": {
 				"sellBoost": 1.7,
@@ -4850,7 +4863,8 @@
 		"rarity": "Ascended",
 		"minModifiers": {
 			"base": {
-				"luck": 450
+				"luck": 450,
+				"walkSpeed": 1
 			},
 			"boosts": {
 				"sellBoost": 0.8,
@@ -4869,11 +4883,16 @@
 			"sizeBoost": [
 				0.3,
 				0.8
+			],
+			"walkSpeed": [
+				1,
+				3
 			]
 		},
 		"sixStarModifiers": {
 			"base": {
-				"luck": 800
+				"luck": 800,
+				"walkSpeed": 3
 			},
 			"boosts": {
 				"sellBoost": 1.7,
@@ -4882,7 +4901,8 @@
 		},
 		"sixStarMinModifiers": {
 			"base": {
-				"luck": 450
+				"luck": 450,
+				"walkSpeed": 1
 			},
 			"boosts": {
 				"sellBoost": 0.8,
@@ -4901,9 +4921,13 @@
 			"sizeBoost": [
 				0.3,
 				0.8
+			],
+			"walkSpeed": [
+				1,
+				3
 			]
 		},
-		"rawStats": "Luck 450 – 800\nSell Boost 80 – 170%\nSize Boost 30 – 80%\nTomb Time 10 – 28",
+		"rawStats": "Luck 450 – 800\nSell Boost 80 – 170%\nSize Boost 30 – 80%\nWalkSpeed 1 – 3\nTomb Vein Pans 1 – 1\nTrap Ward 8 – 20%\nTomb Time 10 – 28",
 		"price": "$250,000,000,000,000",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Blueprint",
 		"passive": "The signet of the sun god, taken from the hand of the Pharaoh. ONLY ONE CAN BE WORN AT THE SAME TIME. Requires the Blueprint before it can be crafted."

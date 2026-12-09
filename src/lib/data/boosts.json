@@ -365,7 +365,7 @@
 			}
 		},
 		"rawEffects": [
-			"Luminant Totems can be placed in a dig site to grant all players in the effect radius a boost of 1.5× Capacity, +50% Dig Speed, and +50% Shake Speed. In addition, Luminant totems give immunity from the darkness in the Abyssal Depths, and keep the swamp monsters away in Rotwood Swamp."
+			"A Luminant Totem can be placed in a dig site to grant all players in the effect radius a boost of 1.5× Capacity, +50% Dig Speed, and +50% Shake Speed. In addition, Luminant totems give immunity from the darkness in the Abyssal Depths, and keep the swamp monsters away in Rotwood Swamp."
 		],
 		"duration": "30 minutes",
 		"wikiUrl": "https://prospecting.miraheze.org/wiki/Relics#Luminant_Totem"

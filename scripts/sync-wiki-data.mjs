@@ -464,6 +464,11 @@ function parsePans(tables) {
 	return ensureUniqueIds(pans);
 }
 
+const SHOVEL_KNOWN_PASSIVES = {
+	starcrusher: 'Increased buffs from Totems, +10% Luck',
+	'pharaohs-shovel': 'Sun Blessing'
+};
+
 function parseShovels(tables) {
 	const shovels = [];
 	for (const table of tables) {
@@ -500,7 +505,11 @@ function parseShovels(tables) {
 			const item = { id: slugify(name), name, stats };
 			if (priceIdx !== -1 && row[priceIdx]?.text) item.price = row[priceIdx].text;
 			if (locIdx !== -1 && row[locIdx]?.text) item.location = row[locIdx].text;
-			if (passiveLines.length > 0) item.passive = passiveLines.join(' ');
+			if (passiveLines.length > 0) {
+				item.passive = passiveLines.join(' ');
+			} else if (SHOVEL_KNOWN_PASSIVES[item.id]) {
+				item.passive = SHOVEL_KNOWN_PASSIVES[item.id];
+			}
 			if (wikiUrl) item.wikiUrl = wikiUrl;
 			shovels.push(item);
 		}
@@ -987,9 +996,16 @@ function parseMineralPageChances(mineralHtml) {
 		const rawLine = normalizeText(cleanCellHtml(liMatch[1])).replace(/\n+/g, ' ').trim();
 		const m = rawLine.match(/^(.+?)\s*[–•-]\s*(\d+(?:\.\d+)?)\s*%/);
 		if (!m) continue;
-		const locName = m[1].replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+		let locName = m[1].replace(/\s*\([^)]*\)\s*/g, ' ').replace(/\s+/g, ' ').trim();
+		if (!locName || /\bchest\b/i.test(locName)) continue;
+		const veinMatch = locName.match(/^Tomb Vein\s+(I{1,3}|[1-3])$/i);
+		if (veinMatch) {
+			const v = veinMatch[1].toUpperCase();
+			const num = v === 'I' ? '1' : v === 'II' ? '2' : v === 'III' ? '3' : v;
+			locName = `Pyramid - Tomb Vein ${num}`;
+		}
 		const pct = Number(m[2]);
-		if (!locName || !Number.isFinite(pct) || pct <= 0) continue;
+		if (!Number.isFinite(pct) || pct <= 0) continue;
 		results.push({ location: locName, chance_percent: pct });
 	}
 	return results;
