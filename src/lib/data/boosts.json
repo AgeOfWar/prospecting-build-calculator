@@ -325,8 +325,8 @@
 		"name": "Luck Totem",
 		"category": "totem",
 		"modifiers": {
-			"multipliers": {
-				"luck": 2
+			"boosts": {
+				"luck": 1
 			}
 		},
 		"rawEffects": [
@@ -340,9 +340,9 @@
 		"name": "Strength Totem",
 		"category": "totem",
 		"modifiers": {
-			"multipliers": {
-				"digStrength": 2,
-				"shakeStrength": 2
+			"boosts": {
+				"digStrength": 1,
+				"shakeStrength": 1
 			}
 		},
 		"rawEffects": [
@@ -356,10 +356,8 @@
 		"name": "Luminant Totem",
 		"category": "totem",
 		"modifiers": {
-			"multipliers": {
-				"capacity": 1.5
-			},
 			"boosts": {
+				"capacity": 0.5,
 				"digSpeed": 0.5,
 				"shakeSpeed": 0.5
 			}

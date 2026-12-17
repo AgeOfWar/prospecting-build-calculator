@@ -672,6 +672,19 @@ function parsePotions(tables) {
 	return boosts;
 }
 
+function convertTotemMultipliersToBoosts(modifiers) {
+	if (!modifiers || !modifiers.multipliers) return modifiers;
+	modifiers.boosts ??= {};
+	for (const [key, factor] of Object.entries(modifiers.multipliers)) {
+		if (typeof factor === 'number' && Number.isFinite(factor)) {
+			const boost = Math.round((factor - 1) * 10000) / 10000;
+			modifiers.boosts[key] = Math.round(((modifiers.boosts[key] ?? 0) + boost) * 10000) / 10000;
+		}
+	}
+	delete modifiers.multipliers;
+	return modifiers;
+}
+
 function parseTotemsFromWiki(shardMerchantTables, relicsHtml) {
 	const totems = [];
 	const seenIds = new Set();
@@ -691,11 +704,12 @@ function parseTotemsFromWiki(shardMerchantTables, relicsHtml) {
 			const durMatch = desc.match(/for\s+(\d+\s*min(?:utes?)?)/i);
 			const modifiers = {};
 			if (/2x\s*luck/i.test(desc)) {
-				modifiers.multipliers = { luck: 2 };
+				modifiers.boosts = { luck: 1 };
 			} else if (/doubles\s+dig\s+and\s+shake\s+strength/i.test(desc)) {
-				modifiers.multipliers = { digStrength: 2, shakeStrength: 2 };
+				modifiers.boosts = { digStrength: 1, shakeStrength: 1 };
 			} else {
 				Object.assign(modifiers, parseModifiersFromText(desc).modifiers);
+				convertTotemMultipliersToBoosts(modifiers);
 			}
 
 			const id = slugify(`totem-${name}`);
@@ -742,6 +756,7 @@ function parseTotemsFromWiki(shardMerchantTables, relicsHtml) {
 				','
 			);
 			const parsed = parseModifiersFromText(boostSegment);
+			convertTotemMultipliersToBoosts(parsed.modifiers);
 			const hasStats = Object.values(parsed.modifiers).some((b) => b && Object.keys(b).length > 0);
 			if (!hasStats) continue;
 
